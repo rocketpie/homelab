@@ -27,6 +27,7 @@ param(
     [string]$Environment,
 
     [Parameter(ParameterSetName = "Switch")]
+    [Parameter(ParameterSetName = "Deactivate")]
     [switch]$NoSave,
 
     [Parameter(ParameterSetName = "Switch")]
@@ -126,7 +127,7 @@ function Write-Help {
     Write-Host "Usage:"
     Write-Host "  pwsh Set-Environment.ps1"
     Write-Host "  pwsh Set-Environment.ps1 [-Environment] <name> [-NoSave] [-Force]"
-    Write-Host "  pwsh Set-Environment.ps1 -Deactivate [-Force]"
+    Write-Host "  pwsh Set-Environment.ps1 -Deactivate [-NoSave] [-Force]"
     Write-Host "  pwsh Set-Environment.ps1 -Help"
     Write-Host ""
     Write-Host "Environment variables:"
@@ -135,9 +136,9 @@ function Write-Help {
     Write-Host ""
     Write-Host "Options:"
     Write-Host "  -Environment <name>  Switch to an environment; auto-create it if missing"
-    Write-Host "  -NoSave              discard current repo vaults when switching. Do NOT save them to the store."
+    Write-Host "  -NoSave              discard current repo vaults when switching or deactivating. Do NOT save them to the store."
     Write-Host "  -Force               Allow unmanaged repo vaults, or clearing repo vaults without an active runtime"
-    Write-Host "  -Deactivate          Save active vaults, remove them from the repo, stop the agent, and clear the active environment"
+    Write-Host "  -Deactivate          Save active vaults (unless -NoSave), remove them from the repo, stop the agent, and clear the active environment"
     Write-Host ""
     Write-Host "Switching from an existing environment:"
     Write-Host "  Deactivates the current environment, then loads the target."
@@ -599,10 +600,15 @@ function Invoke-Deactivate {
     Assert-Host
     Initialize-RuntimeDir
 
-    $result = Clear-ActiveEnvironment
+    $result = Clear-ActiveEnvironment -SaveVaults (-not $NoSave)
     if ($null -ne $result.Environment) {
         Write-Host "Deactivated environment '$($result.Environment)'."
-        Write-Host "Saved $($result.SavedVaultCount) vault file(s) to $($result.EnvironmentDir) and removed them from the repository."
+        if ($NoSave) {
+            Write-Host "Discarded $($result.RemovedVaultCount) repository vault file(s) without saving them to $($result.EnvironmentDir)."
+        }
+        else {
+            Write-Host "Saved $($result.SavedVaultCount) vault file(s) to $($result.EnvironmentDir) and removed them from the repository."
+        }
     }
     else {
         Write-Host "No active environment."

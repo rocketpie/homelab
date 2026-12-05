@@ -129,11 +129,12 @@ Saving mirrors the repository: it copies all adds, edits and deletes into the st
 the environment store, deletes all active `vault.yml` files from the repository,
 stops the host `ssh-agent`, and removes all files from the runtime directory.
 The container is left without any active vault files, password, or agent socket.
+Add `-NoSave` to discard the active repository vaults instead of saving them.
 
 `-Deactivate` has no environment argument, so the state file is the only record of which environment owned the vault files currently in the  repository.
 
 If repository vault files exist but no active runtime is present, deactivate refuses to remove them.
-Use `-Force` to clear orphaned runtime vaults without saving.
+Use `-NoSave` to discard them without saving, or `-Force` to override the same check.
 
 
 ## `run.ps1` uses the active environment
