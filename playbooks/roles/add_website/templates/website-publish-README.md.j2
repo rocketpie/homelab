@@ -22,6 +22,15 @@ key. Copy the new private key into the CI secret after each run. Set
 `add_website_publish_key_rotate: false` in the host vars to keep the current
 key across runs.
 
+{% if add_website_backup_enabled | bool %}
+## Backup key
+
+The host also creates `{{ add_website_backup_key_path }}`. That key belongs to
+`{{ add_website_backup_user }}` and is only for pulling persistent data from
+`{{ add_website_project_dir }}`. See `{{ add_website_backup_readme_path }}` on
+the host.
+
+{% endif %}
 ## Fetch the private key
 
 As root on the host:
@@ -57,7 +66,9 @@ sha256sum website.tar.zst > website.tar.zst.sha256
 ```
 
 Replace `website` appropriately. The image must listen on the
-port Caddy routes to (`website` 80, `lobby` 8080).
+port Caddy routes to (`website` 80, `lobby` 8080, `haushalt` 8080).
+The `haushalt` image must write state under `/data` with a group-readable mode
+such as `0640`, so the backup pull account can read it.
 
 `<service>.tar.zst.sha256` is optional. If present, the host verifies it before
 loading.

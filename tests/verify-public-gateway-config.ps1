@@ -60,14 +60,31 @@ if (Test-Path -LiteralPath (Join-Path $repoRoot "playbooks/roles/add_lobby")) {
 }
 Write-Host "[ok] add_lobby is removed"
 
+$backupReadmeTemplate = Join-Path $repoRoot "playbooks/roles/add_website/templates/website-backup-README.md.j2"
 foreach ($template in @(
         "docker-compose.yml.j2",
         "public-deploy.sh.j2",
         "public-deploy.cron.j2",
-        "public-deploy.logrotate.j2"
+        "public-deploy.logrotate.j2",
+        "website-backup-README.md.j2"
     )) {
     Assert-Path (Join-Path $repoRoot "playbooks/roles/add_website/templates/$template")
 }
+
+$backupReadmeContent = Get-Content -LiteralPath $backupReadmeTemplate -Raw
+foreach ($requiredText in @(
+        "Data location",
+        "UID/GID",
+        "Container run user",
+        "rsync",
+        "add_website_haushalt_data_dir",
+        "add_website_backup_pull_target_dir"
+    )) {
+    if ($backupReadmeContent -notmatch ([regex]::Escape($requiredText))) {
+        throw "Backup README template is missing: $requiredText"
+    }
+}
+Write-Host "[ok] backup readme covers location, IDs, and rsync"
 
 $inventoryJson = & ansible-inventory -i $inventory --list | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) {
@@ -217,7 +234,7 @@ foreach ($hostName in $vserverHostNames) {
         }
 
         foreach ($service in $services) {
-            if ($service -notin @("website", "lobby")) {
+            if ($service -notin @("website", "lobby", "haushalt")) {
                 throw "Unsupported add_website_services entry on $hostName`: $service"
             }
 

@@ -12,7 +12,21 @@
       - add_website_image_prefix | string | trim | length > 0
     fail_msg: >-
       add_website requires an Ubuntu host, a non-empty add_website_services
-      list, no duplicates, and only supported services: website, lobby.
+      list, no duplicates, and only supported services:
+      {{ add_website_supported_services | join(', ') }}.
+
+- name: Validate public workload backup paths
+  ansible.builtin.assert:
+    that:
+      - item is string
+      - item.startswith(add_website_project_dir ~ '/')
+      - item != add_website_project_dir
+    fail_msg: >-
+      add_website_backup_paths entries must be directories below
+      {{ add_website_project_dir }}: {{ item }}
+  loop: "{{ add_website_backup_paths }}"
+  loop_control:
+    label: "{{ item }}"
 
 - name: Check Docker Compose availability
   ansible.builtin.command:
@@ -115,6 +129,93 @@
     mode: "0644"
   when: add_website_publish_enabled | bool
 
+- name: Create the public workload backup pull user
+  ansible.builtin.user:
+    name: "{{ add_website_backup_user }}"
+    home: "/home/{{ add_website_backup_user }}"
+    shell: /bin/bash
+    create_home: true
+    password_lock: true
+    state: present
+  when: add_website_backup_enabled | bool
+
+- name: Inspect the public workload backup key
+  ansible.builtin.stat:
+    path: "{{ add_website_backup_key_path }}"
+  register: add_website_backup_key
+  when: add_website_backup_enabled | bool
+
+- name: Remove the previous public workload backup key pair
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ add_website_backup_key_path }}"
+    - "{{ add_website_backup_key_path }}.pub"
+  when:
+    - add_website_backup_enabled | bool
+    - >-
+      (add_website_backup_key_rotate | bool)
+      or not (add_website_backup_key.stat.exists | default(false))
+
+- name: Generate the public workload backup key pair
+  ansible.builtin.command:
+    argv:
+      - ssh-keygen
+      - -q
+      - -t
+      - ed25519
+      - -N
+      - ""
+      - -C
+      - "{{ add_website_backup_user }}@{{ inventory_hostname }}"
+      - -f
+      - "{{ add_website_backup_key_path }}"
+  changed_when: true
+  when:
+    - add_website_backup_enabled | bool
+    - >-
+      (add_website_backup_key_rotate | bool)
+      or not (add_website_backup_key.stat.exists | default(false))
+
+- name: Set public workload backup key permissions
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ add_website_backup_key_path }}"
+      mode: "0600"
+    - path: "{{ add_website_backup_key_path }}.pub"
+      mode: "0644"
+  loop_control:
+    label: "{{ item.path }}"
+  when: add_website_backup_enabled | bool
+
+- name: Read the public workload backup public key
+  ansible.builtin.slurp:
+    src: "{{ add_website_backup_key_path }}.pub"
+  register: add_website_backup_public_key
+  when: add_website_backup_enabled | bool
+
+- name: Authorize the public workload backup public key
+  ansible.posix.authorized_key:
+    user: "{{ add_website_backup_user }}"
+    key: "{{ add_website_backup_public_key.content | b64decode }}"
+    exclusive: true
+    state: present
+  when: add_website_backup_enabled | bool
+
+- name: Install public workload backup instructions
+  ansible.builtin.template:
+    src: website-backup-README.md.j2
+    dest: "{{ add_website_backup_readme_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: add_website_backup_enabled | bool
+
 - name: Ensure public workload project directory exists
   ansible.builtin.file:
     path: "{{ add_website_project_dir }}"
@@ -122,6 +223,100 @@
     owner: "{{ add_website_owner }}"
     group: "{{ add_website_group }}"
     mode: "0755"
+
+- name: Ensure the haushalt data directory exists
+  ansible.builtin.file:
+    path: "{{ add_website_haushalt_data_dir }}"
+    state: directory
+    owner: "{{ add_website_haushalt_data_owner }}"
+    group: "{{ add_website_haushalt_data_group }}"
+    mode: "{{ add_website_haushalt_data_mode }}"
+  when: "'haushalt' in add_website_services"
+
+- name: Grant the backup pull user read access to persistent workload data roots
+  ansible.posix.acl:
+    path: "{{ item }}"
+    entity: "{{ add_website_backup_user }}"
+    etype: user
+    permissions: rX
+    state: present
+  loop: "{{ add_website_backup_paths }}"
+  loop_control:
+    label: "{{ item }}"
+  when: add_website_backup_enabled | bool
+
+- name: Discover persistent workload data entries for ACLs
+  ansible.builtin.find:
+    paths: "{{ add_website_backup_paths }}"
+    file_type: any
+    recurse: true
+  register: add_website_backup_data_entries
+  when: add_website_backup_enabled | bool
+
+- name: Grant the backup pull user read access to persistent workload subdirectories
+  ansible.posix.acl:
+    path: "{{ item.path }}"
+    entity: "{{ add_website_backup_user }}"
+    etype: user
+    permissions: rX
+    state: present
+  loop: >-
+    {{
+      add_website_backup_data_entries.files | default([])
+      | selectattr('isdir')
+      | list
+    }}
+  loop_control:
+    label: "{{ item.path }}"
+  when: add_website_backup_enabled | bool
+
+- name: Grant the backup pull user read access to persistent workload files
+  ansible.posix.acl:
+    path: "{{ item.path }}"
+    entity: "{{ add_website_backup_user }}"
+    etype: user
+    permissions: r
+    state: present
+  loop: >-
+    {{
+      add_website_backup_data_entries.files | default([])
+      | selectattr('isreg')
+      | list
+    }}
+  loop_control:
+    label: "{{ item.path }}"
+  when: add_website_backup_enabled | bool
+
+- name: Set default backup pull ACLs on persistent workload data roots
+  ansible.posix.acl:
+    path: "{{ item }}"
+    entity: "{{ add_website_backup_user }}"
+    etype: user
+    permissions: rX
+    default: true
+    state: present
+  loop: "{{ add_website_backup_paths }}"
+  loop_control:
+    label: "{{ item }}"
+  when: add_website_backup_enabled | bool
+
+- name: Set default backup pull ACLs for existing workload data subdirectories
+  ansible.posix.acl:
+    path: "{{ item.path }}"
+    entity: "{{ add_website_backup_user }}"
+    etype: user
+    permissions: rX
+    default: true
+    state: present
+  loop: >-
+    {{
+      add_website_backup_data_entries.files | default([])
+      | selectattr('isdir')
+      | list
+    }}
+  loop_control:
+    label: "{{ item.path }}"
+  when: add_website_backup_enabled | bool
 
 - name: Ensure public workload artifact and trigger directories exist
   ansible.builtin.file:

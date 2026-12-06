@@ -35,6 +35,23 @@ services:
     networks:
       - proxy
 {% endif %}
+{% if 'haushalt' in add_website_services %}
+  haushalt:
+    image: "{{ add_website_image_prefix }}/haushalt:latest"
+    pull_policy: never
+    restart: unless-stopped
+{% if add_website_haushalt_run_user | string | trim | length > 0 %}
+    user: "{{ add_website_haushalt_run_user }}"
+{% endif %}
+    volumes:
+      - "{{ add_website_haushalt_data_dir }}:{{ add_website_haushalt_data_path }}"
+    expose:
+      - "{{ add_website_haushalt_port }}"
+    labels:
+      com.co3d.service: public
+    networks:
+      - proxy
+{% endif %}
 
 networks:
   proxy:

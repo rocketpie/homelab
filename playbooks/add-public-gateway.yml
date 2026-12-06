@@ -35,6 +35,7 @@
             - caddy
             - wg-easy
             - website
+            - haushalt
 
   roles:
     - role: add_autoupdate
@@ -62,3 +63,4 @@
             - caddy
             - wg-easy
             - website
+            - haushalt
