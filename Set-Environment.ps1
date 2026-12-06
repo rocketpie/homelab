@@ -560,7 +560,6 @@ function Invoke-Status {
 function Clear-ActiveEnvironment([bool]$SaveVaults = $true) {
     $activeState = Get-ActiveState
     $repoVaults = @(Get-RepoVaultFiles)
-    Assert-NoOrphanedRuntime $activeState $repoVaults -AllowDiscard:(-not $SaveVaults)
 
     $environment = $null
     $environmentDir = $null
@@ -599,6 +598,7 @@ function Clear-ActiveEnvironment([bool]$SaveVaults = $true) {
 function Invoke-Deactivate {
     Assert-Host
     Initialize-RuntimeDir
+    Assert-NoOrphanedRuntime (Get-ActiveState) @(Get-RepoVaultFiles) -AllowDiscard:$NoSave
 
     $result = Clear-ActiveEnvironment -SaveVaults (-not $NoSave)
     if ($null -ne $result.Environment) {
@@ -634,6 +634,10 @@ function Invoke-Switch {
         Write-Host "Environment '$Environment' is already active."
         return
     }
+
+    # Validate the deactivation precondition before prompting for target secrets,
+    # so a cleared runtime fails immediately instead of after both prompts.
+    Assert-NoOrphanedRuntime $activeState @(Get-RepoVaultFiles) -AllowDiscard:$NoSave
 
     Initialize-RuntimeDir
     $key = Get-EnvironmentKey $envDir
