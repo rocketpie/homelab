@@ -551,6 +551,9 @@ function Invoke-Status {
     Write-Host "SSH agent socket: $agentSocketPath (exists: $(Test-Path -LiteralPath $agentSocketPath))"
     Write-Host "Published state file: $publishedStatePath (exists: $(Test-Path -LiteralPath $publishedStatePath))"
     Write-Host "SSH public key: $(if ($activeState.sshPublicKey) { 'present' } else { 'missing' })"
+    if ($activeState.sshPublicKey) {
+        Write-Host "KEY='$($activeState.sshPublicKey)'"
+    }
 
     if (Test-Path -LiteralPath $agentPidPath) {
         Write-Host "SSH agent PID: $((Get-Content -LiteralPath $agentPidPath -Raw).Trim())"
