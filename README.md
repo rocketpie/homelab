@@ -57,6 +57,19 @@ pwsh run.ps1 -Help
 password, SSH agent socket, and public key. 
 Without an active environment it fails with instructions to use Set-Environment.
 
+## Interactive SSH helper
+For an interactive SSH session, use `ssh-connect.ps1`. It reads `ansible_user`
+and `ansible_host` from the inventory and uses the same active agent:
+
+```powershell
+./ssh-connect.ps1 <host> [ssh-arguments]   # tab-completes inventory hosts in an interactive pwsh
+./ssh-connect.ps1 gateway1
+pwsh ssh-connect.ps1 -Help
+```
+
+Extra arguments are passed to `ssh`, for example
+`./ssh-connect.ps1 gateway1 -A` or `./ssh-connect.ps1 gateway1 uptime`.
+
 See [`context/guides/environment-switching.md`](context/guides/environment-switching.md)
 for the host/container secret boundary and the `Set-Environment.ps1` workflow.
 
