@@ -1,8 +1,15 @@
-{% if add_caddy_acme_email | string | trim | length > 0 %}
 {
+{% if add_caddy_acme_email | string | trim | length > 0 %}
     email {{ add_caddy_acme_email }}
-}
 {% endif %}
+    http_port {{ add_caddy_http_port }}
+    https_port {{ add_caddy_https_port }}
+{% if not add_caddy_http3 | bool %}
+    servers {
+        protocols h1 h2
+    }
+{% endif %}
+}
 
 # Redirect every plaintext HTTP request to HTTPS. Caddy inserts its
 # automatic host-matched redirects before this catch-all, so configured
@@ -23,3 +30,6 @@ http:// {
 
 {% endfor %}
 {% endfor %}
+
+# Website routes are written by the host deploy agent, not by Ansible.
+import {{ add_caddy_websites_mount_path }}/*.caddy

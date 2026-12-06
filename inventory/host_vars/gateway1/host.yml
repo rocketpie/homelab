@@ -9,26 +9,15 @@ add_firewall_allowed_udp_ports:
   - 443
 
 add_caddy_acme_email: "lars@co3d.eu"
-add_caddy_routes:
-  - hostnames:
-      - "co3d.eu"
-    upstream: "website:80"
-  - hostnames:
-      - "lobby.co3d.eu"
-    upstream: "lobby:8080"
-  - hostnames:
-      - "haushalt.co3d.eu"
-    upstream: "haushalt:8080"
 
-add_website_services:
-  - website
-  - lobby
-  - haushalt
+# Public routes are registered per website by the deploy agent. This host has
+# no permanent Ansible-managed routes; vpn.co3d.eu is reserved by policy.
+add_caddy_routes: []
 
-# The haushalt image drops to UID/GID 1000 and owns its bind mount. On this
-# host that is the existing website-deploy account.
-add_website_haushalt_data_owner: "website-deploy"
-add_website_haushalt_data_group: "website-deploy"
+add_website_domain_suffixes:
+  - co3d.eu
+add_website_reserved_domains:
+  - vpn.co3d.eu
 
 # The backup host reaches this public gateway over SSH.
 add_website_backup_pull_host: "{{ dns_name }}"

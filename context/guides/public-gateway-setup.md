@@ -18,11 +18,11 @@ SSH. It deliberately does **not** use:
 | `add_autoupdate` | Ubuntu unattended security updates |
 | `add_docker` | Docker Engine and the Compose plugin |
 | `add_firewall` | UFW and fail2ban |
-| `add_caddy` | Caddy on 80/443, generated `Caddyfile` |
-| `add_website` | public workload containers and the CI publish pipeline |
+| `add_caddy` | Caddy on 80/443 with host networking, generated `Caddyfile` |
+| `add_website` | rootless website runtime, publish/backup keys, manifest-driven deploy agent |
 | `add_vpn_gateway` | wg-easy only |
 
-A host may run Caddy, public workloads, and wg-easy together. Nothing in the
+A host may run Caddy, public websites, and wg-easy together. Nothing in the
 roles assumes the `vpn_gateway` and `website` groups are disjoint.
 
 ## Architecture
@@ -30,21 +30,34 @@ roles assumes the `vpn_gateway` and `website` groups are disjoint.
 ```text
 gateway (groups: vpn_gateway, website)
   /opt/caddy/
-    docker-compose.yml          
-    Caddyfile                   generated from add_caddy_routes
+    docker-compose.yml          Caddy on host networking
+    Caddyfile                   static routes plus website imports
+    websites/                  generated per-website Caddy snippets
   /opt/vpn-gateway/             wg-easy only
-  /opt/public/                  root-owned
-    docker-compose.yml          selected services, image refs only
-    <workload>/
-      <workload>.tar.zst        uploaded by CI
-      <workload>.tar.zst.sha256   
-    triggers/                   ephemeral process triggers
-      <workload>.restart
-  /usr/local/sbin/public-deploy
-  /etc/cron.d/public-deploy
+  /srv/websites/               root-owned
+    incoming/<name>/            publish bundle staging
+      website.json
+      <name>.tar.zst
+      <name>.tar.zst.sha256
+    triggers/
+      <name>.deploy
+      <name>.remove
+    <name>/
+      docker-compose.yml        host-generated, one project per website
+      meta.json
+      environment.env           optional, websites:0600
+      data/                     mounted at /data
+  /usr/local/sbin/website-deploy
+  /etc/cron.d/website-deploy
 ```
 
-all containers (vpn-gateway, workloads) join the external `vpn-gateway-proxy` Docker network. Caddy reaches workloads by compose service name (`website:80`, `lobby:8080`).
+Caddy runs rootful with host networking and binds 80/443 directly. Websites
+run under a dedicated rootless Docker daemon as `websites` and publish only on
+`127.0.0.1:<allocated-port>`. There is no shared Docker proxy network between
+Caddy and websites; the rootless daemon cannot join a rootful bridge.
+
+`wg-easy` stays rootful because it needs `NET_ADMIN` and kernel WireGuard. Its
+UI is published only on host loopback and Caddy reaches it there.
 
 Firewall exposure is intentionally host-local. Each gateway's `host.yml` lists
 `add_firewall_allowed_tcp_ports`, `add_firewall_allowed_udp_ports`, and, for VPN hosts, `add_firewall_wireguard_ports`.
@@ -98,7 +111,10 @@ hostnames. The automatic host-matched redirects run first; a catch-all
 `http://` block handles the rest with a `308`.
 
 Docker publishes container ports through its own iptables chains, which bypass
-UFW for published ports. Public workloads publish no host ports. Only Caddy and wg-easy publish ports, and Caddy proxies the wg-easy UI over HTTPS.
+UFW for published ports. Public websites publish only on `127.0.0.1`, so they
+are not reachable from the network. Caddy runs on host networking and binds
+80/443 directly; UFW allows those ports. wg-easy publishes WireGuard UDP and a
+loopback-only UI port.
 
 ## Bootstrap SSH Access (TODO: not specific to gateway, move out of here)
 
@@ -143,13 +159,12 @@ grep -qxF "$KEY" /root/.ssh/authorized_keys || printf '%s\n' "$KEY" >> /root/.ss
 
 ## Inventory and Host Vars
 
-Each public host needs Caddy routes and, when it runs workloads, a service
-selection. A host in `website` gets `add_website`; a host in `vpn_gateway`
-gets `add_vpn_gateway`.
+A host in `website` gets `add_website`; a host in `vpn_gateway`
+gets `add_vpn_gateway`. The website role installs the rootless runtime, the
+publish/backup accounts, and the deploy agent. It does not need a list of
+websites.
 
-## Public workloads
-
-eg. `inventory/host_vars/gatewayX/host.yml`:
+Host vars contain **static policy**, not a per-website catalog:
 
 ```yaml
 ---
@@ -157,54 +172,47 @@ ansible_user: root
 add_firewall_ssh_port: 22
 
 add_caddy_acme_email: "lars@co3d.eu"
-add_caddy_routes:
-  - hostnames:
-      - "lobby.co3d.eu"
-    upstream: "lobby:8080"
-  - hostnames:
-      - "co3d.eu"
-    upstream: "website:80"
 
-add_website_services:
-  - website
-  - lobby
+# Permanent routes only. Website routes are registered by the deploy agent.
+add_caddy_routes: []
 
-# To preserve the CI publish key across playbook runs while testing:
+add_website_domain_suffixes:
+  - co3d.eu
+add_website_reserved_domains:
+  - vpn.co3d.eu
+
+add_website_backup_pull_host: "{{ dns_name }}"
 add_website_publish_key_rotate: false
 ```
 
-### Adding a service definition
+### Adding a website
 
-For a third service, say status, you would:
+There is no host edit. CI publishes a bundle and marker:
 
-- Add `status` to add_website_supported_services.
-- Add an explicit block to playbooks/roles/add_website/templates/docker-compose.yml.j2:
-```yaml
-    {% if 'status' in add_website_services %}
-      status:
-        image: "{{ add_website_image_prefix }}/status:latest"
-        pull_policy: never
-        restart: unless-stopped
-        expose:
-          - "8080"
-        labels:
-          com.co3d.service: public
-        networks:
-          - proxy
-    {% endif %}
-```
-- Add the Caddy route and select it in host vars:
-```yaml
-    add_caddy_routes:
-      - hostnames:
-          - "status.co3d.eu"
-        upstream: "status:8080"
-
-    add_website_services:
-      - status
+```text
+/srv/websites/incoming/<name>/website.json
+/srv/websites/incoming/<name>/<name>.tar.zst
+/srv/websites/incoming/<name>/<name>.tar.zst.sha256
+/srv/websites/incoming/<name>/environment.env       # optional
+/srv/websites/triggers/<name>.deploy
 ```
 
-No deploy-script or cron changes are needed.
+The deploy agent validates the manifest, loads the image, allocates a loopback
+port, writes `/srv/websites/<name>/docker-compose.yml`, writes
+`/opt/caddy/websites/<name>.caddy`, validates Caddy, and starts the container.
+Removing the website is an empty `<name>.remove` marker; data is kept.
+
+The manifest chooses the domain. Host policy chooses the allowed suffix,
+reserved names, port range, resource caps, and runtime.
+
+### Rules
+
+- Permanent infrastructure routes stay in `add_caddy_routes`.
+- Website routes stay in `/opt/caddy/websites/*.caddy` and are not edited by
+  Ansible.
+- `vpn.co3d.eu` is reserved by policy and cannot be claimed by a website.
+- Caddy validates the whole imported config before every reload.
+- Caddy runs on host networking; website upstreams are `127.0.0.1:<port>`.
 
 
 ### VPN
@@ -220,7 +228,7 @@ add_caddy_acme_email: "lars@co3d.eu"
 add_caddy_routes:
   - hostnames:
       - "vpn.co3d.eu"
-    upstream: "wg-easy:80"
+    upstream: "127.0.0.1:51821"
 
 add_vpn_gateway_wg_easy_init_host: "vpn.co3d.eu"
 ```
@@ -234,18 +242,14 @@ add_vpn_gateway_wg_easy_init_password: "a-long-initial-password"
 The password is only used on the first start when no `wg-easy.db` exists.
 After setup, the playbook stops rendering the `INIT_*` variables.
 
-### Rules
+## Publishing Websites
 
-- Routing stays in `add_caddy_routes`.
-- Service selection stays in `add_website_services`.
-- For every service in `add_website_services`, a route upstream must start with `<service>:`.
-- Caddy restarts when the rendered `Caddyfile` changes.
-
-## Publishing Workloads
-
-Workload CI must build an image and upload a compressed `docker save` archive.
-See [`website-publishing.md`](website-publishing.md) for details. 
-The same contract ships on each host as `/root/website-publish.README.md`.
+Website CI must build an image and upload a compressed `docker save` archive,
+a `website.json` manifest, an optional `environment.env`, and a deploy marker.
+Environment-only changes can omit the image archive. The host never builds or
+pulls from a registry. See [`website-publishing.md`](website-publishing.md) for
+details. The same contract ships on each host as
+`/root/website-publish.README.md`.
 
 ## Run
 
@@ -271,25 +275,32 @@ Omit `-Limit` to run every public host.
 
 ```bash
 sudo docker compose -f /opt/caddy/docker-compose.yml ps
-sudo docker compose -f /opt/public/docker-compose.yml ps
 sudo docker compose -f /opt/caddy/docker-compose.yml logs --tail=100 caddy
 
-curl -I https://lobby.co3d.eu/healthz
-curl -I https://co3d.eu
+sudo -u websites \
+  env XDG_RUNTIME_DIR=/run/user/$(id -u websites) \
+  DOCKER_HOST=unix:///run/user/$(id -u websites)/docker.sock \
+  docker ps
+
+sudo tail -100 /var/log/website-deploy.log
+sudo ls -la /srv/websites /opt/caddy/websites
+
+curl -I https://<website-domain>/
 curl -I https://vpn.co3d.eu
 
 sudo ufw status verbose
 sudo fail2ban-client status sshd
 ```
 
-Before DNS or public TLS is ready, use the internal CA and resolve locally:
+Before DNS or public TLS is ready, check the website on its loopback port:
 
 ```bash
-curl -k --resolve lobby.co3d.eu:443:127.0.0.1 https://lobby.co3d.eu/healthz -I
+port=$(sudo jq -r .loopbackPort /srv/websites/<name>/meta.json)
+curl -I "http://127.0.0.1:$port/"
 ```
 
-A 502 is expected when Caddy is up but the workload has not been published yet.
-The point of this check is the TLS handshake.
+A 502 is expected when Caddy is up but the website is not running. A
+certificate error for one website does not affect other routes.
 
 ## Testing Before DNS Cutover
 
@@ -359,8 +370,8 @@ cd /opt/vpn-gateway && sudo docker compose pull && sudo docker compose up -d
 ```
 
 Keep the wg-easy major version pinned (`15.x`) to avoid a breaking upgrade.
-Public workload images are not pulled from a registry; update them by
-publishing a new archive.
+Public website images are not pulled from a registry; update them by
+publishing a new archive and `<name>.deploy` marker.
 
 ## Troubleshooting
 
@@ -370,24 +381,31 @@ Check the moving parts in order:
 sudo ufw status verbose
 sudo fail2ban-client status sshd
 sudo docker compose -f /opt/caddy/docker-compose.yml ps
-sudo docker compose -f /opt/public/docker-compose.yml ps
 sudo docker compose -f /opt/vpn-gateway/docker-compose.yml ps
 
 sudo docker compose -f /opt/caddy/docker-compose.yml logs --tail=100 caddy
-sudo tail -100 /var/log/public-deploy.log
-sudo ls -la /opt/public /opt/public/triggers
+sudo tail -100 /var/log/website-deploy.log
+sudo ls -la /srv/websites /srv/websites/incoming /srv/websites/triggers
+sudo ls -la /opt/caddy/websites
+
+sudo -u websites \
+  env XDG_RUNTIME_DIR=/run/user/$(id -u websites) \
+  DOCKER_HOST=unix:///run/user/$(id -u websites)/docker.sock \
+  docker ps
 ```
 
 | Symptom | Check |
 | --- | --- |
-| Caddy certificate errors | every routed name resolves here, inbound TCP 80/443 open, Caddy retries |
-| Caddy cannot bind 80/443 | a legacy Caddy still runs; stop it first |
-| Workload returns 502 | image published, container on `vpn-gateway-proxy`, route upstream correct |
-| Workload restarting with `exec ... operation not permitted` | image uses `setcap`/file capabilities; rebuild container without them |
-| Publish did nothing | marker name matches the compose service, cron enabled, `public-deploy.log` |
-| Publish rejected | image tag and labels follow the contract |
+| Caddy certificate errors | every routed name resolves here, inbound TCP 80/443 open, Caddy retries; one failed site does not break others |
+| Caddy cannot bind 80/443 | a legacy Caddy or other service still runs; stop it first |
+| Website returns 502 | website running, route snippet upstream matches the loopback port in `meta.json` |
+| Website cannot write `/data` | manifest `runAs` matches the image user; data owner uses the rootless subordinate UID |
+| Website restarting with `exec ... operation not permitted` | image uses `setcap`/file capabilities; rebuild without them |
+| Publish did nothing | marker uploaded, cron enabled, `website-deploy.log` |
+| Publish rejected | manifest valid, domain allowed and not reserved, image tag and labels follow the contract |
+| Backup misses files | website writes `0600`; use `0640` so the backup ACL applies |
 | wg-easy shows the setup wizard | `/opt/vpn-gateway/wg-easy/wg-easy.db` was absent on first start |
-| wg-easy UI returns 502 | wg-easy container logs and proxy network attachment |
+| wg-easy UI returns 502 | wg-easy loopback UI port published, Caddy upstream `127.0.0.1:51821` |
 | fail2ban sees nothing | `sudo fail2ban-client -d \| grep -i sshd` and `journalctl -u ssh.service` |
 
 A lockout after enabling UFW usually means `add_firewall_ssh_port` does not

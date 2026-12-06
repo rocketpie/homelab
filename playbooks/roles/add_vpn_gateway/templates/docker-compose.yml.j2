@@ -26,6 +26,8 @@ services:
       - /lib/modules:/lib/modules:ro
     ports:
       - "{{ add_vpn_gateway_wg_easy_wg_port }}:{{ add_vpn_gateway_wg_easy_wg_port }}/udp"
+      # Caddy runs with host networking. Publish the UI only on host loopback.
+      - "{{ add_vpn_gateway_wg_easy_ui_host }}:{{ add_vpn_gateway_wg_easy_ui_port }}:{{ add_vpn_gateway_wg_easy_proxy_port }}"
     cap_add:
       - NET_ADMIN
       - SYS_MODULE

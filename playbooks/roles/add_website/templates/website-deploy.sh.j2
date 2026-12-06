@@ -1,0 +1,449 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+data_root="{{ add_website_data_root }}"
+incoming_dir="{{ add_website_incoming_dir }}"
+trigger_dir="{{ add_website_trigger_dir }}"
+runtime_user="{{ add_website_runtime_user }}"
+runtime_home="{{ add_website_runtime_home }}"
+backup_user="{{ add_website_backup_user }}"
+image_prefix="{{ add_website_image_prefix }}"
+default_memory="{{ add_website_default_memory }}"
+default_pids="{{ add_website_default_pids }}"
+port_start="{{ add_website_loopback_port_start }}"
+port_end="{{ add_website_loopback_port_end }}"
+max_archive_bytes="{{ add_website_max_archive_bytes }}"
+max_env_bytes="{{ add_website_max_env_bytes }}"
+validator="{{ add_website_validator_path }}"
+caddy_project_dir="{{ add_website_caddy_project_dir }}"
+caddy_container="{{ add_website_caddy_container_name }}"
+caddy_snippet_dir="{{ add_website_caddy_snippet_dir }}"
+
+runtime_uid="$(id -u "$runtime_user")"
+runtime_gid="$(id -g "$runtime_user")"
+runtime_dir="/run/user/$runtime_uid"
+
+exec 9>/run/lock/website-deploy.lock
+flock -n 9 || exit 0
+
+log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
+
+as_website() {
+    # The root cron process starts in an unreadable directory. Run from a
+    # traversable path so Docker Compose can resolve its project files.
+    (
+        cd "$data_root"
+        runuser -u "$runtime_user" -- env \
+            HOME="$runtime_home" \
+            XDG_RUNTIME_DIR="$runtime_dir" \
+            DOCKER_HOST="unix://$runtime_dir/docker.sock" \
+            PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
+            "$@"
+    )
+}
+
+caddy_validate() {
+    docker compose -f "$caddy_project_dir/docker-compose.yml" exec -T \
+        "$caddy_container" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+}
+
+caddy_reload() {
+    docker compose -f "$caddy_project_dir/docker-compose.yml" exec -T \
+        "$caddy_container" caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+}
+
+restore_snippet() {
+    local snippet="$1"
+    if [ -f "$snippet.previous" ]; then
+        mv -f "$snippet.previous" "$snippet"
+    else
+        rm -f "$snippet"
+    fi
+}
+
+valid_name() {
+    [[ "$1" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]]
+}
+
+existing_ports() {
+    find "$data_root" -mindepth 2 -maxdepth 2 -name meta.json -print0 \
+        | xargs -0 -r jq -r '.loopbackPort // empty' 2>/dev/null || true
+}
+
+existing_domains() {
+    local current_meta="$1"
+    find "$data_root" -mindepth 2 -maxdepth 2 -name meta.json \
+        ! -path "$current_meta" -print0 \
+        | xargs -0 -r jq -r '.domains[]? // empty' 2>/dev/null || true
+}
+
+port_is_free() {
+    local port="$1" used
+    while IFS= read -r used; do
+        [ -n "$used" ] && [ "$used" = "$port" ] && return 1
+    done < <(existing_ports)
+    if ss -ltnH 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]${port}$"; then
+        return 1
+    fi
+    return 0
+}
+
+deploy_one() {
+    local name="$1"
+    local bundle="$incoming_dir/$name"
+    local manifest="$bundle/website.json"
+    local archive="$bundle/$name.tar.zst"
+    local checksum="$archive.sha256"
+    local env_source="$bundle/environment.env"
+    local website_dir="$data_root/$name"
+    local data_dir="$website_dir/data"
+    local env_target="$website_dir/environment.env"
+    local compose="$website_dir/docker-compose.yml"
+    local meta="$website_dir/meta.json"
+    local snippet="$caddy_snippet_dir/$name.caddy"
+    local host_port container_port load_output labels service_label name_label
+    local bundle_sha image_tag runtime_memory runtime_pids run_as read_only
+    local subuid_start subgid_start host_uid host_gid
+    local up_output validate_output reload_output
+    local archive_present=0 env_present=0
+
+    if [ ! -f "$manifest" ]; then
+        log "skipping $name: missing $manifest"
+        return 0
+    fi
+
+    [ -f "$archive" ] && archive_present=1
+    [ -e "$env_source" ] && env_present=1
+
+    if [ "$archive_present" -eq 0 ] && [ "$env_present" -eq 0 ]; then
+        log "skipping $name: missing $archive and $env_source"
+        return 0
+    fi
+
+    if [ "$archive_present" -eq 0 ] && [ ! -f "$meta" ]; then
+        log "skipping $name: environment-only update without an existing deployment"
+        return 0
+    fi
+
+    if [ "$env_present" -eq 1 ] \
+        && { [ -L "$env_source" ] || [ ! -f "$env_source" ]; }; then
+        log "skipping $name: environment.env is not a regular file"
+        return 0
+    fi
+
+    if [ "$env_present" -eq 1 ] \
+        && [ "$(stat -c %s "$env_source")" -gt "$max_env_bytes" ]; then
+        log "skipping $name: environment.env exceeds $max_env_bytes bytes"
+        return 0
+    fi
+
+    if [ "$archive_present" -eq 1 ] \
+        && [ "$(stat -c %s "$archive")" -gt "$max_archive_bytes" ]; then
+        log "skipping $name: archive exceeds $max_archive_bytes bytes"
+        return 0
+    fi
+
+    if [ "$archive_present" -eq 1 ] && [ -f "$checksum" ] \
+        && ! (cd "$bundle" && sha256sum -c --status "$name.tar.zst.sha256"); then
+        log "skipping $name: checksum mismatch"
+        return 0
+    fi
+
+    if ! validate_output="$("$validator" "$manifest" "$name" 2>&1)"; then
+        log "skipping $name: $validate_output"
+        return 0
+    fi
+
+    while IFS= read -r domain; do
+        if existing_domains "$meta" | grep -Fxq "$domain"; then
+            log "skipping $name: domain already registered: $domain"
+            return 0
+        fi
+    done < <(jq -r '.domains[]' "$manifest")
+
+    container_port="$(jq -r '.port' "$manifest")"
+    run_as="$(jq -r '.runAs // empty' "$manifest")"
+    runtime_memory="$(jq -r --arg d "$default_memory" '.runtime.memory // $d' "$manifest")"
+    runtime_pids="$(jq -r --argjson d "$default_pids" '.runtime.pids // $d' "$manifest")"
+    read_only="$(jq -r '.runtime.readOnly // false' "$manifest")"
+
+    host_port=""
+    if [ -f "$meta" ]; then
+        host_port="$(jq -r '.loopbackPort // empty' "$meta")"
+    fi
+    if [ -z "$host_port" ]; then
+        for candidate in $(seq "$port_start" "$port_end"); do
+            if port_is_free "$candidate"; then
+                host_port="$candidate"
+                break
+            fi
+        done
+    fi
+    if [ -z "$host_port" ]; then
+        log "skipping $name: no free loopback port in $port_start-$port_end"
+        return 0
+    fi
+
+    install -d -m 0755 -o root -g root "$website_dir"
+    install -d -m 0750 -o "$runtime_user" -g "$runtime_gid" "$data_dir"
+
+    if [ -n "$run_as" ]; then
+        subuid_start="$(awk -F: -v u="$runtime_user" '$1 == u { print $2; exit }' /etc/subuid)"
+        subgid_start="$(awk -F: -v u="$runtime_user" '$1 == u { print $2; exit }' /etc/subgid)"
+        if [ -z "$subuid_start" ] || [ -z "$subgid_start" ]; then
+            log "skipping $name: $runtime_user has no subordinate UID/GID range"
+            return 0
+        fi
+        if [ "${run_as%%:*}" -eq 0 ]; then
+            host_uid="$runtime_uid"
+        else
+            host_uid=$((subuid_start + ${run_as%%:*} - 1))
+        fi
+        if [ "${run_as##*:}" -eq 0 ]; then
+            host_gid="$runtime_gid"
+        else
+            host_gid=$((subgid_start + ${run_as##*:} - 1))
+        fi
+        chown -R "$host_uid:$host_gid" "$data_dir"
+    else
+        chown -R "$runtime_user:$runtime_gid" "$data_dir"
+    fi
+
+    # The backup account gets read access without owning the data. Default ACLs
+    # carry the rule to files created later; publishers must create files with a
+    # group-readable mode such as 0640.
+    setfacl -R -m "u:$backup_user:rX" "$data_dir"
+    find "$data_dir" -type d -exec setfacl -d -m "u:$backup_user:rX" {} +
+
+    if [ "$env_present" -eq 1 ]; then
+        install -m 0600 -o "$runtime_user" -g "$runtime_gid" \
+            "$env_source" "$env_target"
+    fi
+
+    if [ "$archive_present" -eq 1 ]; then
+        bundle_sha="$(sha256sum "$archive" | awk '{print $1}')"
+        image_tag="website/$name:$bundle_sha"
+        source_ref="$image_prefix/$name:latest"
+
+        if ! load_output="$(zstd -dc "$archive" | as_website docker load 2>&1)"; then
+            log "skipping $name: docker load failed: $load_output"
+            return 0
+        fi
+
+        if ! printf '%s\n' "$load_output" | grep -Fqx "Loaded image: $source_ref"; then
+            log "rejecting $name: archive did not contain $source_ref"
+            return 0
+        fi
+
+        service_label="$(
+            as_website docker image inspect "$source_ref" 2>/dev/null \
+                | jq -r '.[0].Config.Labels["com.co3d.service"] // empty'
+        )"
+        name_label="$(
+            as_website docker image inspect "$source_ref" 2>/dev/null \
+                | jq -r '.[0].Config.Labels["com.co3d.service.name"] // empty'
+        )"
+        if [ "$service_label/$name_label" != "public/$name" ]; then
+            log "rejecting $name: expected labels public/$name, got $service_label/$name_label"
+            as_website docker image rm "$source_ref" >/dev/null 2>&1 || true
+            return 0
+        fi
+
+        as_website docker tag "$source_ref" "$image_tag"
+    else
+        image_tag="$(jq -r '.imageTag // empty' "$meta")"
+        if [ -z "$image_tag" ]; then
+            log "skipping $name: environment-only update has no recorded image"
+            return 0
+        fi
+        if ! as_website docker image inspect "$image_tag" >/dev/null 2>&1; then
+            log "skipping $name: environment-only update image is missing: $image_tag"
+            return 0
+        fi
+    fi
+
+    if [ -f "$compose" ]; then
+        cp -p "$compose" "$compose.previous"
+    fi
+
+    {
+        printf '%s\n' 'services:'
+        printf '  %s:\n' "$name"
+        printf '    image: "%s"\n' "$image_tag"
+        printf '    container_name: "website-%s"\n' "$name"
+        printf '%s\n' '    pull_policy: never'
+        printf '%s\n' '    restart: unless-stopped'
+        printf '%s\n' '    init: true'
+        printf '    ports:\n'
+        printf '      - "127.0.0.1:%s:%s"\n' "$host_port" "$container_port"
+        printf '    volumes:\n'
+        printf '      - "%s:/data"\n' "$data_dir"
+        if [ -f "$env_target" ]; then
+            printf '    env_file:\n'
+            printf '      - "%s"\n' "$env_target"
+        fi
+        if [ -n "$run_as" ]; then
+            printf '    user: "%s"\n' "$run_as"
+        fi
+        if [ "$read_only" = "true" ]; then
+            printf '%s\n' '    read_only: true'
+        fi
+        printf '    mem_limit: "%s"\n' "$runtime_memory"
+        printf '    pids_limit: %s\n' "$runtime_pids"
+        printf '%s\n' '    security_opt:'
+        printf '%s\n' '      - "no-new-privileges:true"'
+        printf '%s\n' '    labels:'
+        printf '%s\n' '      com.co3d.service: "external"'
+        printf '      com.co3d.service.name: "%s"\n' "$name"
+        printf '%s\n' '    logging:'
+        printf '%s\n' '      driver: json-file'
+        printf '%s\n' '      options:'
+        printf '%s\n' '        max-size: "10m"'
+        printf '%s\n' '        max-file: "3"'
+    } >"$compose.tmp"
+    install -m 0644 -o root -g root "$compose.tmp" "$compose"
+    rm -f "$compose.tmp"
+
+    if [ -f "$snippet" ]; then
+        cp -p "$snippet" "$snippet.previous"
+    fi
+    : >"$snippet.tmp"
+    while IFS= read -r domain; do
+        printf '%s {\n    reverse_proxy 127.0.0.1:%s\n}\n\n' \
+            "$domain" "$host_port" >>"$snippet.tmp"
+    done < <(jq -r '.domains[]' "$manifest")
+    install -m 0644 -o root -g root "$snippet.tmp" "$snippet"
+    rm -f "$snippet.tmp"
+
+    if ! validate_output="$(caddy_validate 2>&1)"; then
+        log "skipping $name: caddy validation failed: $validate_output"
+        restore_snippet "$snippet"
+        if [ -f "$compose.previous" ]; then
+            mv -f "$compose.previous" "$compose"
+        else
+            rm -f "$compose"
+        fi
+        return 0
+    fi
+
+    if ! up_output="$(as_website docker compose -p "website-$name" --project-directory "$website_dir" -f "$compose" up -d --remove-orphans 2>&1)"; then
+        log "skipping $name: docker compose up failed: $up_output"
+        restore_snippet "$snippet"
+        if [ -f "$compose.previous" ]; then
+            cp -p "$compose.previous" "$compose"
+            as_website docker compose -p "website-$name" --project-directory "$website_dir" -f "$compose" up -d --remove-orphans \
+                >/dev/null 2>&1 || true
+        else
+            rm -f "$compose"
+        fi
+        return 0
+    fi
+
+    if ! reload_output="$(caddy_reload 2>&1)"; then
+        log "skipping $name: caddy reload failed: $reload_output"
+        restore_snippet "$snippet"
+        caddy_reload >/dev/null 2>&1 || log "warning: caddy restore reload failed"
+        if [ -f "$compose.previous" ]; then
+            cp -p "$compose.previous" "$compose"
+            as_website docker compose -p "website-$name" --project-directory "$website_dir" -f "$compose" up -d --remove-orphans \
+                >/dev/null 2>&1 || true
+        else
+            as_website docker compose -p "website-$name" --project-directory "$website_dir" -f "$compose" down \
+                >/dev/null 2>&1 || true
+        fi
+        return 0
+    fi
+
+    jq --arg image "$image_tag" --argjson port "$host_port" \
+        --arg deployedAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+        '. + {imageTag: $image, loopbackPort: $port, deployedAt: $deployedAt}' \
+        "$manifest" >"$meta.tmp"
+    install -m 0644 -o root -g root "$meta.tmp" "$meta"
+    rm -f "$meta.tmp" "$snippet.previous" "$compose.previous"
+
+    rm -rf "$bundle"
+
+    keep_id="$(as_website docker image inspect "$image_tag" 2>/dev/null \
+        | jq -r '.[0].Id // empty' || true)"
+    if [ -n "$keep_id" ]; then
+        while IFS= read -r image_id; do
+            [ -n "$image_id" ] || continue
+            if [ "$image_id" != "$keep_id" ]; then
+                as_website docker image rm "$image_id" >/dev/null 2>&1 || true
+            fi
+        done < <(as_website docker image ls -q --filter "reference=website/$name:*")
+    fi
+    as_website docker image prune -f >/dev/null 2>&1 || true
+
+    log "$name deploy complete: $image_tag on 127.0.0.1:$host_port"
+}
+
+remove_one() {
+    local name="$1"
+    local website_dir="$data_root/$name"
+    local compose="$website_dir/docker-compose.yml"
+    local meta="$website_dir/meta.json"
+    local snippet="$caddy_snippet_dir/$name.caddy"
+
+    if [ -f "$compose" ]; then
+        as_website docker compose -p "website-$name" --project-directory "$website_dir" -f "$compose" down --remove-orphans \
+            >/dev/null 2>&1 || true
+    fi
+
+    if [ -f "$snippet" ]; then
+        cp -p "$snippet" "$snippet.previous"
+        rm -f "$snippet"
+        if ! caddy_validate >/dev/null 2>&1; then
+            mv -f "$snippet.previous" "$snippet"
+            log "skipping $name removal: caddy validation failed"
+            return 0
+        fi
+        caddy_reload >/dev/null 2>&1 || {
+            mv -f "$snippet.previous" "$snippet"
+            caddy_reload >/dev/null 2>&1 || true
+            log "skipping $name removal: caddy reload failed"
+            return 0
+        }
+        rm -f "$snippet.previous"
+    fi
+
+    rm -f "$compose" "$meta" "$website_dir/environment.env"
+    rm -rf "$incoming_dir/$name"
+
+    # Drop the source tag loaded from the archive first. Otherwise the image has
+    # multiple tags and removal by ID is refused.
+    as_website docker image rm "$image_prefix/$name:latest" >/dev/null 2>&1 || true
+    while IFS= read -r image_ref; do
+        [ -n "$image_ref" ] || continue
+        as_website docker image rm "$image_ref" >/dev/null 2>&1 || true
+    done < <(as_website docker image ls \
+        --format '{% raw %}{{.Repository}}:{{.Tag}}{% endraw %}' \
+        --filter "reference=website/$name:*")
+    as_website docker image prune -f >/dev/null 2>&1 || true
+
+    log "$name removed; data kept at $website_dir/data"
+}
+
+shopt -s nullglob
+
+for marker in "$trigger_dir"/*.deploy; do
+    name="$(basename "$marker" .deploy)"
+    rm -f "$marker"
+    if ! valid_name "$name"; then
+        log "skipping invalid website name: $name"
+        continue
+    fi
+    log "$name deploy requested"
+    deploy_one "$name"
+done
+
+for marker in "$trigger_dir"/*.remove; do
+    name="$(basename "$marker" .remove)"
+    rm -f "$marker"
+    if ! valid_name "$name"; then
+        log "skipping invalid website name: $name"
+        continue
+    fi
+    log "$name removal requested"
+    remove_one "$name"
+done

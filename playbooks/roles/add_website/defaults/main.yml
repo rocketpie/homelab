@@ -1,79 +1,80 @@
 ---
-add_website_project_dir: /opt/public
-add_website_compose_file: "{{ add_website_project_dir }}/docker-compose.yml"
+add_website_data_root: /srv/websites
+add_website_incoming_dir: "{{ add_website_data_root }}/incoming"
+add_website_trigger_dir: "{{ add_website_data_root }}/triggers"
 add_website_owner: root
 add_website_group: root
 
-# Which of the role's services this host runs. Required; the role asserts it is
-# non-empty. A lobby-only host sets [lobby].
-add_website_services: []
-add_website_supported_services:
-  - website
-  - lobby
-  - haushalt
-
-# Persistent state for the stateful haushalt workload. Keep this as a host bind
-# mount, not a named Docker volume, so the backup pull account can read it.
-add_website_haushalt_data_dir: "{{ add_website_project_dir }}/haushalt-data"
-add_website_haushalt_data_path: /data
-add_website_haushalt_data_owner: "{{ add_website_owner }}"
-add_website_haushalt_data_group: "{{ add_website_group }}"
-add_website_haushalt_data_mode: "0750"
-add_website_haushalt_port: 8080
-
-# Optional container user override. When the image runs as a non-root UID/GID,
-# set this to "<uid>:<gid>" and point the data directory owner/group at the same
-# IDs so the container can write the bind mount.
-add_website_haushalt_run_user: ""
-
-add_website_trigger_dir: "{{ add_website_project_dir }}/triggers"
-add_website_image_prefix: homelab
-add_website_proxy_network_name: vpn-gateway-proxy
-
-add_website_publish_user: website-deploy
-add_website_packages:
-  - acl
-  - cron
-  - logrotate
-  - openssh-client
-  - rsync
-  - zstd
+# One publishing key for every website. Adding a website must not require a
+# host change, so the key cannot be per website.
+add_website_publish_user: website-publish
 add_website_publish_key_path: /root/website-publish
-add_website_publish_key_rotate: true
-add_website_readme_path: /root/website-publish.README.md
+add_website_publish_key_rotate: false
+add_website_publish_readme_path: /root/website-publish.README.md
+add_website_rrsync_path: /usr/bin/rrsync
+add_website_publish_key_options: >-
+  command="{{ add_website_rrsync_path }} -wo
+  {{ add_website_data_root }}",restrict
 
-add_website_publish_enabled: "{{ add_website_publish_user | string | trim | length > 0 }}"
-add_website_artifact_owner: >-
-  {{
-    add_website_publish_user
-    if add_website_publish_enabled | bool
-    else add_website_owner
-  }}
-add_website_artifact_group: >-
-  {{
-    add_website_publish_user
-    if add_website_publish_enabled | bool
-    else add_website_group
-  }}
-
-# Read-only SSH access for a backup host to pull persistent public workload data.
-# The account gets an ACL, not ownership, so the workload keeps its own files.
-# Keep the key stable by default; set add_website_backup_key_rotate: true to
-# deliberately replace it.
-add_website_backup_paths: >-
-  {{
-    ([add_website_haushalt_data_dir] if 'haushalt' in add_website_services else [])
-  }}
-add_website_backup_enabled: "{{ add_website_backup_paths | length > 0 }}"
+# One read-only backup key. Website data always lives at
+# /srv/websites/<name>/data and is mounted at /data.
 add_website_backup_user: website-backup
 add_website_backup_key_path: /root/website-backup
 add_website_backup_key_rotate: false
 add_website_backup_readme_path: /root/website-backup.README.md
 add_website_backup_pull_host: "{{ ansible_host | default(inventory_hostname) }}"
-add_website_backup_pull_target_dir: >-
-  /media/backups/pull/{{ inventory_hostname }}/haushalt
+add_website_backup_pull_target_dir: /media/backups/pull/{{ inventory_hostname }}/websites
+add_website_backup_key_options: >-
+  command="{{ add_website_rrsync_path }} -ro
+  {{ add_website_data_root }}",restrict
 
-add_website_deploy_script_path: /usr/local/sbin/public-deploy
-add_website_cron_file: /etc/cron.d/public-deploy
-add_website_log_file: /var/log/public-deploy.log
-add_website_logrotate_file: /etc/logrotate.d/public-deploy
+# Website containers run under a dedicated rootless Docker daemon.
+add_website_runtime_user: websites
+add_website_runtime_home: /home/websites
+add_website_subuid_start: 300000
+add_website_subuid_count: 65536
+
+add_website_packages:
+  - acl
+  - cron
+  - dbus-user-session
+  - docker-ce-rootless-extras
+  - fuse-overlayfs
+  - jq
+  - logrotate
+  - openssh-client
+  - python3-jsonschema
+  - rsync
+  - slirp4netns
+  - uidmap
+  - zstd
+
+add_website_image_prefix: homelab
+
+# Static host policy. These are guardrails, not a per-website catalog.
+add_website_domain_suffixes:
+  - co3d.eu
+add_website_reserved_domains:
+  - vpn.co3d.eu
+add_website_loopback_port_start: 20000
+add_website_loopback_port_end: 29999
+add_website_default_memory: 256m
+add_website_max_memory: 1g
+add_website_default_pids: 256
+add_website_max_pids: 512
+add_website_max_archive_bytes: 536870912
+add_website_max_env_bytes: 65536
+
+# Caddy runs rootful on host networking. Websites publish only on loopback.
+add_website_caddy_project_dir: /opt/caddy
+add_website_caddy_container_name: caddy
+add_website_caddy_snippet_dir: "{{ add_website_caddy_project_dir }}/websites"
+
+add_website_policy_dir: /etc/website
+add_website_policy_path: "{{ add_website_policy_dir }}/policy.json"
+add_website_schema_path: "{{ add_website_policy_dir }}/schema.json"
+add_website_validator_path: /usr/local/sbin/website-validate
+add_website_deploy_script_path: /usr/local/sbin/website-deploy
+add_website_cron_file: /etc/cron.d/website-deploy
+add_website_log_file: /var/log/website-deploy.log
+add_website_logrotate_file: /etc/logrotate.d/website-deploy

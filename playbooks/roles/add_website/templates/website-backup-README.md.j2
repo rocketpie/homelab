@@ -1,155 +1,37 @@
 # Website backup key
 
-This key pair authenticates to `{{ add_website_backup_user }}`, the account a
-backup host can use to pull persistent public workload data from
+Use this account from the backup host to pull website data read-only from
 `{{ inventory_hostname }}`.
-
-Files:
-
-- `{{ add_website_backup_key_path }}` - private key. Copy it to the backup host.
-- `{{ add_website_backup_key_path }}.pub` - public key, authorized for the
-  backup account.
-- `{{ add_website_backup_readme_path }}` - this file.
-
-The backup account has no sudo and is not in the `docker` group. It only gets a
-read-only ACL on:
-
-{% for path in add_website_backup_paths %}
-- `{{ path }}`
-{% endfor %}
-
-## Data location
 
 | Item | Value |
 | --- | --- |
-| Host data directory | `{{ add_website_haushalt_data_dir }}` |
-| Container data path | `{{ add_website_haushalt_data_path }}` |
-| Container service | `haushalt` |
-| Container port | `{{ add_website_haushalt_port }}` |
-| Host data owner | `{{ add_website_haushalt_data_owner }}` |
-| Host data group | `{{ add_website_haushalt_data_group }}` |
-| Host data mode | `{{ add_website_haushalt_data_mode }}` |
-| Container run user | `{{ add_website_haushalt_run_user if add_website_haushalt_run_user | string | trim | length > 0 else 'image default' }}` |
+| SSH user | `{{ add_website_backup_user }}` |
+| SSH key | private key paired with this account, provided by the host operator |
+| Readable root | `{{ add_website_data_root }}` |
+| Data path | `{{ add_website_data_root }}/<name>/data` |
+| Transport | `rsync` over SSH |
 
-The data is a host bind mount, not a named Docker volume. Replacing or
-republishing the `haushalt` container keeps the data.
+The key is restricted to read-only `rsync` below the readable root. It cannot
+open a shell, run Docker, or write to the host.
 
-Inspect the effective IDs and ACL on the host:
+## Pull
 
 ```bash
-sudo stat -c 'owner=%U (%u) group=%G (%g) mode=%a path=%n' \
-  {{ add_website_haushalt_data_dir }}
-sudo getfacl {{ add_website_haushalt_data_dir }}
-id {{ add_website_backup_user }}
-```
-
-## UID/GID
-
-The container must be able to write `{{ add_website_haushalt_data_path }}`
-inside the container, which maps to `{{ add_website_haushalt_data_dir }}` on the
-host.
-
-{% if add_website_haushalt_run_user | string | trim | length > 0 %}
-This host forces the container to run as `{{ add_website_haushalt_run_user }}`.
-Make sure `add_website_haushalt_data_owner` and
-`add_website_haushalt_data_group` match that UID/GID.
-{% else %}
-This host does not override the image user, so the image's default user must
-own or be able to write the data directory. If the image runs as a non-root
-user, set these host vars to the same IDs used by the image:
-
-```yaml
-add_website_haushalt_run_user: "<uid>:<gid>"
-add_website_haushalt_data_owner: "<uid>"
-add_website_haushalt_data_group: "<gid>"
-```
-{% endif %}
-
-The backup account is separate. It does not need to match the container UID/GID
-because it receives a read-only ACL on the data directory.
-
-## Key rotation
-
-The key is kept across playbook runs by default. To replace it deliberately,
-set `add_website_backup_key_rotate: true` in the host vars, then copy the new
-private key to the backup host.
-
-## Fetch the private key
-
-As root on the host:
-
-```bash
-ssh root@{{ ansible_host | default(inventory_hostname) }} 'cat {{ add_website_backup_key_path }}'
-```
-
-Store the output on the backup host as a root-only file, for example
-`{{ add_website_backup_key_path }}` with mode `0600`.
-
-## Pull the data with rsync
-
-Run this on the backup host. The host name below comes from
-`add_website_backup_pull_host`; on a VPN-only gateway, set that to the
-VPN-reachable name. The pull only reads from the gateway; `--delete` removes
-files in the local destination that no longer exist on the gateway, it never
-writes to the gateway.
-
-Test SSH first:
-
-```bash
-ssh -i {{ add_website_backup_key_path }} \
-  -o IdentitiesOnly=yes \
-  -o StrictHostKeyChecking=accept-new \
-  {{ add_website_backup_user }}@{{ add_website_backup_pull_host }} \
-  'hostname && id'
-```
-
-Dry run:
-
-```bash
-{% for path in add_website_backup_paths %}
-rsync -avn --delete --numeric-ids \
-  -e 'ssh -i {{ add_website_backup_key_path }} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new' \
-  {{ add_website_backup_user }}@{{ add_website_backup_pull_host }}:{{ path }}/ \
-  {{ add_website_backup_pull_target_dir }}/
-{% endfor %}
-```
-
-Real pull:
-
-```bash
-{% for path in add_website_backup_paths %}
-mkdir -p {{ add_website_backup_pull_target_dir }}
 rsync -az --delete --numeric-ids \
-  -e 'ssh -i {{ add_website_backup_key_path }} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new' \
-  {{ add_website_backup_user }}@{{ add_website_backup_pull_host }}:{{ path }}/ \
-  {{ add_website_backup_pull_target_dir }}/
-{% endfor %}
+  -e 'ssh -i <website-backup-key> -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new' \
+  {{ add_website_backup_user }}@{{ add_website_backup_pull_host }}:<name>/data/ \
+  <backup-dir>/<name>/
 ```
 
-The backup host decides how the pulled copy is stored, scheduled, and retained.
+Use `rsync -avn` for a dry run. The remote path is relative to the readable
+root because the key is restricted with `rrsync`.
 
-## Restore with rsync
+## Permissions
 
-The backup account is read-only, so the restore uses a root-capable SSH key, not
-`{{ add_website_backup_key_path }}`. Stop the workload first so it does not
-write while the data is replaced.
+The backup account gets a read-only ACL on each website data directory. New
+files inherit it. Websites must write group-readable files such as `0640`; a
+`0600` file masks the ACL and is not backed up.
 
-```bash
-ssh root@{{ add_website_backup_pull_host }} \
-  'cd {{ add_website_project_dir }} && docker compose stop haushalt'
+## Restore
 
-rsync -az --numeric-ids \
-  -e 'ssh -i <root-authorized-key> -o IdentitiesOnly=yes' \
-  {{ add_website_backup_pull_target_dir }}/ \
-  root@{{ add_website_backup_pull_host }}:{{ add_website_haushalt_data_dir }}/
-
-ssh root@{{ add_website_backup_pull_host }} \
-  'cd {{ add_website_project_dir }} && docker compose start haushalt'
-```
-
-## File permission requirement
-
-The ACL lets the backup account read files that are group-readable. A workload
-that writes files as mode `0600` masks the ACL and cannot be backed up this way.
-Make the image create data with a group-readable mode such as `0640`, or add an
-application-level export/dump step before the pull.
+This key is read-only. Restore is a separate host-operator procedure.

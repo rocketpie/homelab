@@ -1,0 +1,14 @@
+{
+  "domainSuffixes": {{ add_website_domain_suffixes | to_json }},
+  "reservedDomains": {{ add_website_reserved_domains | to_json }},
+  "defaultMemory": {{ add_website_default_memory | to_json }},
+  "maxMemory": {{ add_website_max_memory | to_json }},
+  "defaultPids": {{ add_website_default_pids | to_json }},
+  "maxPids": {{ add_website_max_pids | to_json }},
+  "loopbackPortStart": {{ add_website_loopback_port_start | to_json }},
+  "loopbackPortEnd": {{ add_website_loopback_port_end | to_json }},
+  "dataRoot": {{ add_website_data_root | to_json }},
+  "runtimeUser": {{ add_website_runtime_user | to_json }},
+  "publishUser": {{ add_website_publish_user | to_json }},
+  "backupUser": {{ add_website_backup_user | to_json }}
+}

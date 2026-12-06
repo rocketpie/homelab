@@ -1,48 +1,33 @@
 ---
-- name: Validate website inputs
+- name: Validate website host policy
   ansible.builtin.assert:
     that:
       - ansible_facts['system'] == 'Linux'
       - ansible_facts['distribution'] == 'Ubuntu'
-      - add_website_services is sequence
-      - add_website_services is not string
-      - add_website_services | length > 0
-      - add_website_services | unique | length == add_website_services | length
-      - add_website_services | difference(add_website_supported_services) | length == 0
-      - add_website_image_prefix | string | trim | length > 0
+      - add_website_domain_suffixes is sequence
+      - add_website_domain_suffixes is not string
+      - add_website_domain_suffixes | length > 0
+      - add_website_reserved_domains is sequence
+      - add_website_reserved_domains is not string
+      - add_website_loopback_port_start | int > 1023
+      - add_website_loopback_port_end | int < 65536
+      - add_website_loopback_port_end | int > add_website_loopback_port_start | int
+      - add_website_data_root.startswith('/')
+      - add_website_caddy_snippet_dir.startswith('/')
+      - add_website_publish_user != add_website_backup_user
+      - add_website_runtime_user not in [add_website_publish_user, add_website_backup_user]
     fail_msg: >-
-      add_website requires an Ubuntu host, a non-empty add_website_services
-      list, no duplicates, and only supported services:
-      {{ add_website_supported_services | join(', ') }}.
+      add_website requires Ubuntu, valid domain and port policy,
+      absolute data/snippet paths, and distinct publish, backup, and runtime
+      users.
 
-- name: Validate public workload backup paths
-  ansible.builtin.assert:
-    that:
-      - item is string
-      - item.startswith(add_website_project_dir ~ '/')
-      - item != add_website_project_dir
-    fail_msg: >-
-      add_website_backup_paths entries must be directories below
-      {{ add_website_project_dir }}: {{ item }}
-  loop: "{{ add_website_backup_paths }}"
-  loop_control:
-    label: "{{ item }}"
-
-- name: Check Docker Compose availability
-  ansible.builtin.command:
-    argv:
-      - docker
-      - compose
-      - version
-  changed_when: false
-
-- name: Install public workload packages
+- name: Install website packages
   ansible.builtin.apt:
     name: "{{ add_website_packages }}"
     state: present
     update_cache: true
 
-- name: Create the public workload publish user
+- name: Create the website publish user
   ansible.builtin.user:
     name: "{{ add_website_publish_user }}"
     home: "/home/{{ add_website_publish_user }}"
@@ -50,28 +35,149 @@
     create_home: true
     password_lock: true
     state: present
-  when: add_website_publish_enabled | bool
 
-- name: Inspect the public workload publish key
+- name: Create the website backup user
+  ansible.builtin.user:
+    name: "{{ add_website_backup_user }}"
+    home: "/home/{{ add_website_backup_user }}"
+    shell: /bin/bash
+    create_home: true
+    password_lock: true
+    state: present
+
+- name: Create the rootless website runtime user
+  ansible.builtin.user:
+    name: "{{ add_website_runtime_user }}"
+    home: "{{ add_website_runtime_home }}"
+    shell: /bin/bash
+    create_home: true
+    password_lock: true
+    state: present
+
+- name: Read the rootless website runtime user
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ add_website_runtime_user }}"
+
+- name: Record rootless runtime IDs
+  ansible.builtin.set_fact:
+    add_website_runtime_uid: >-
+      {{ getent_passwd[add_website_runtime_user][1] }}
+    add_website_runtime_gid: >-
+      {{ getent_passwd[add_website_runtime_user][2] }}
+    add_website_runtime_dir: >-
+      /run/user/{{ getent_passwd[add_website_runtime_user][1] }}
+
+- name: Inspect the runtime user's subordinate UID range
+  ansible.builtin.command:
+    argv:
+      - grep
+      - -q
+      - "^{{ add_website_runtime_user }}:"
+      - /etc/subuid
+  register: add_website_subuid_check
+  changed_when: false
+  failed_when: false
+
+# useradd normally allocates this from /etc/login.defs. The explicit fallback
+# keeps the role reproducible on images with a different default.
+- name: Allocate a subordinate UID/GID range for the runtime user
+  ansible.builtin.command:
+    argv:
+      - usermod
+      - --add-subuids
+      - "{{ add_website_subuid_start }}-{{ add_website_subuid_start + add_website_subuid_count - 1 }}"
+      - --add-subgids
+      - "{{ add_website_subuid_start }}-{{ add_website_subuid_start + add_website_subuid_count - 1 }}"
+      - "{{ add_website_runtime_user }}"
+  when: add_website_subuid_check.rc != 0
+  changed_when: true
+
+- name: Enable the rootless runtime user manager
+  ansible.builtin.command:
+    argv:
+      - loginctl
+      - enable-linger
+      - "{{ add_website_runtime_user }}"
+  changed_when: false
+
+- name: Start the rootless runtime user manager
+  ansible.builtin.systemd_service:
+    name: "user@{{ add_website_runtime_uid }}.service"
+    state: started
+
+- name: Wait for the rootless runtime user socket directory
+  ansible.builtin.wait_for:
+    path: "{{ add_website_runtime_dir }}/bus"
+    timeout: 30
+
+- name: Inspect the rootless Docker user service
   ansible.builtin.stat:
-    path: "{{ add_website_publish_key_path }}"
-  register: add_website_publish_key
-  when: add_website_publish_enabled | bool
+    path: "{{ add_website_runtime_home }}/.config/systemd/user/docker.service"
+  register: add_website_rootless_service
 
-- name: Remove the previous public workload publish key pair
+- name: Install rootless Docker for the runtime user
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/dockerd-rootless-setuptool.sh
+      - install
+  become: true
+  become_user: "{{ add_website_runtime_user }}"
+  environment:
+    HOME: "{{ add_website_runtime_home }}"
+    XDG_RUNTIME_DIR: "{{ add_website_runtime_dir }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path={{ add_website_runtime_dir }}/bus"
+  when: not (add_website_rootless_service.stat.exists | bool)
+  changed_when: true
+
+- name: Enable and start the rootless Docker service
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - --user
+      - enable
+      - --now
+      - docker.service
+  become: true
+  become_user: "{{ add_website_runtime_user }}"
+  environment:
+    HOME: "{{ add_website_runtime_home }}"
+    XDG_RUNTIME_DIR: "{{ add_website_runtime_dir }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path={{ add_website_runtime_dir }}/bus"
+  changed_when: false
+
+- name: Verify the rootless Docker daemon
+  ansible.builtin.command:
+    argv:
+      - docker
+      - info
+  become: true
+  become_user: "{{ add_website_runtime_user }}"
+  environment:
+    HOME: "{{ add_website_runtime_home }}"
+    XDG_RUNTIME_DIR: "{{ add_website_runtime_dir }}"
+    DOCKER_HOST: "unix://{{ add_website_runtime_dir }}/docker.sock"
+  changed_when: false
+  register: add_website_rootless_info
+  retries: 15
+  delay: 2
+  until: add_website_rootless_info.rc == 0
+
+- name: Ensure the publish key is absent when rotation is requested
   ansible.builtin.file:
     path: "{{ item }}"
     state: absent
   loop:
     - "{{ add_website_publish_key_path }}"
     - "{{ add_website_publish_key_path }}.pub"
-  when:
-    - add_website_publish_enabled | bool
-    - >-
-      (add_website_publish_key_rotate | bool)
-      or not (add_website_publish_key.stat.exists | default(false))
+  when: add_website_publish_key_rotate | bool
 
-- name: Generate the public workload publish key pair
+- name: Inspect the publish key
+  ansible.builtin.stat:
+    path: "{{ add_website_publish_key_path }}"
+  register: add_website_publish_key
+
+- name: Generate the publish key pair
   ansible.builtin.command:
     argv:
       - ssh-keygen
@@ -85,13 +191,9 @@
       - -f
       - "{{ add_website_publish_key_path }}"
   changed_when: true
-  when:
-    - add_website_publish_enabled | bool
-    - >-
-      (add_website_publish_key_rotate | bool)
-      or not (add_website_publish_key.stat.exists | default(false))
+  when: not (add_website_publish_key.stat.exists | bool)
 
-- name: Set public workload publish key permissions
+- name: Set publish key permissions
   ansible.builtin.file:
     path: "{{ item.path }}"
     owner: root
@@ -104,61 +206,43 @@
       mode: "0644"
   loop_control:
     label: "{{ item.path }}"
-  when: add_website_publish_enabled | bool
 
-- name: Read the public workload publish public key
+- name: Read the publish public key
   ansible.builtin.slurp:
     src: "{{ add_website_publish_key_path }}.pub"
   register: add_website_publish_public_key
-  when: add_website_publish_enabled | bool
 
-- name: Authorize the public workload publish public key
+- name: Authorize the publish key
   ansible.posix.authorized_key:
     user: "{{ add_website_publish_user }}"
     key: "{{ add_website_publish_public_key.content | b64decode }}"
+    key_options: "{{ add_website_publish_key_options }}"
     exclusive: true
     state: present
-  when: add_website_publish_enabled | bool
 
-- name: Install public workload publish instructions
+- name: Install the publish instructions
   ansible.builtin.template:
     src: website-publish-README.md.j2
-    dest: "{{ add_website_readme_path }}"
+    dest: "{{ add_website_publish_readme_path }}"
     owner: root
     group: root
     mode: "0644"
-  when: add_website_publish_enabled | bool
 
-- name: Create the public workload backup pull user
-  ansible.builtin.user:
-    name: "{{ add_website_backup_user }}"
-    home: "/home/{{ add_website_backup_user }}"
-    shell: /bin/bash
-    create_home: true
-    password_lock: true
-    state: present
-  when: add_website_backup_enabled | bool
-
-- name: Inspect the public workload backup key
-  ansible.builtin.stat:
-    path: "{{ add_website_backup_key_path }}"
-  register: add_website_backup_key
-  when: add_website_backup_enabled | bool
-
-- name: Remove the previous public workload backup key pair
+- name: Ensure the backup key is absent when rotation is requested
   ansible.builtin.file:
     path: "{{ item }}"
     state: absent
   loop:
     - "{{ add_website_backup_key_path }}"
     - "{{ add_website_backup_key_path }}.pub"
-  when:
-    - add_website_backup_enabled | bool
-    - >-
-      (add_website_backup_key_rotate | bool)
-      or not (add_website_backup_key.stat.exists | default(false))
+  when: add_website_backup_key_rotate | bool
 
-- name: Generate the public workload backup key pair
+- name: Inspect the backup key
+  ansible.builtin.stat:
+    path: "{{ add_website_backup_key_path }}"
+  register: add_website_backup_key
+
+- name: Generate the backup key pair
   ansible.builtin.command:
     argv:
       - ssh-keygen
@@ -172,13 +256,9 @@
       - -f
       - "{{ add_website_backup_key_path }}"
   changed_when: true
-  when:
-    - add_website_backup_enabled | bool
-    - >-
-      (add_website_backup_key_rotate | bool)
-      or not (add_website_backup_key.stat.exists | default(false))
+  when: not (add_website_backup_key.stat.exists | bool)
 
-- name: Set public workload backup key permissions
+- name: Set backup key permissions
   ansible.builtin.file:
     path: "{{ item.path }}"
     owner: root
@@ -191,151 +271,117 @@
       mode: "0644"
   loop_control:
     label: "{{ item.path }}"
-  when: add_website_backup_enabled | bool
 
-- name: Read the public workload backup public key
+- name: Read the backup public key
   ansible.builtin.slurp:
     src: "{{ add_website_backup_key_path }}.pub"
   register: add_website_backup_public_key
-  when: add_website_backup_enabled | bool
 
-- name: Authorize the public workload backup public key
+- name: Authorize the backup key
   ansible.posix.authorized_key:
     user: "{{ add_website_backup_user }}"
     key: "{{ add_website_backup_public_key.content | b64decode }}"
+    key_options: "{{ add_website_backup_key_options }}"
     exclusive: true
     state: present
-  when: add_website_backup_enabled | bool
 
-- name: Install public workload backup instructions
+- name: Install the backup instructions
   ansible.builtin.template:
     src: website-backup-README.md.j2
     dest: "{{ add_website_backup_readme_path }}"
     owner: root
     group: root
     mode: "0644"
-  when: add_website_backup_enabled | bool
 
-- name: Ensure public workload project directory exists
+- name: Ensure website directories exist
   ansible.builtin.file:
-    path: "{{ add_website_project_dir }}"
+    path: "{{ item.path }}"
     state: directory
-    owner: "{{ add_website_owner }}"
-    group: "{{ add_website_group }}"
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ add_website_data_root }}"
+      owner: "{{ add_website_owner }}"
+      group: "{{ add_website_group }}"
+      mode: "0755"
+    - path: "{{ add_website_incoming_dir }}"
+      owner: "{{ add_website_publish_user }}"
+      group: "{{ add_website_publish_user }}"
+      mode: "0750"
+    - path: "{{ add_website_trigger_dir }}"
+      owner: "{{ add_website_publish_user }}"
+      group: "{{ add_website_publish_user }}"
+      mode: "0750"
+    - path: "{{ add_website_caddy_snippet_dir }}"
+      owner: root
+      group: root
+      mode: "0755"
+    - path: "{{ add_website_policy_dir }}"
+      owner: root
+      group: root
+      mode: "0755"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Install the Caddy import placeholder
+  ansible.builtin.copy:
+    content: |
+      # Website routes are generated by website-deploy.
+    dest: "{{ add_website_caddy_snippet_dir }}/00-managed-by-ansible.caddy"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Render the website host policy
+  ansible.builtin.template:
+    src: website-policy.json.j2
+    dest: "{{ add_website_policy_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the website manifest schema
+  ansible.builtin.template:
+    src: website-schema.json
+    dest: "{{ add_website_schema_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the website manifest validator
+  ansible.builtin.template:
+    src: website-validate.py.j2
+    dest: "{{ add_website_validator_path }}"
+    owner: root
+    group: root
     mode: "0755"
 
-- name: Ensure the haushalt data directory exists
-  ansible.builtin.file:
-    path: "{{ add_website_haushalt_data_dir }}"
-    state: directory
-    owner: "{{ add_website_haushalt_data_owner }}"
-    group: "{{ add_website_haushalt_data_group }}"
-    mode: "{{ add_website_haushalt_data_mode }}"
-  when: "'haushalt' in add_website_services"
-
-- name: Grant the backup pull user read access to persistent workload data roots
-  ansible.posix.acl:
-    path: "{{ item }}"
-    entity: "{{ add_website_backup_user }}"
-    etype: user
-    permissions: rX
-    state: present
-  loop: "{{ add_website_backup_paths }}"
-  loop_control:
-    label: "{{ item }}"
-  when: add_website_backup_enabled | bool
-
-- name: Discover persistent workload data entries for ACLs
-  ansible.builtin.find:
-    paths: "{{ add_website_backup_paths }}"
-    file_type: any
-    recurse: true
-  register: add_website_backup_data_entries
-  when: add_website_backup_enabled | bool
-
-- name: Grant the backup pull user read access to persistent workload subdirectories
-  ansible.posix.acl:
-    path: "{{ item.path }}"
-    entity: "{{ add_website_backup_user }}"
-    etype: user
-    permissions: rX
-    state: present
-  loop: >-
-    {{
-      add_website_backup_data_entries.files | default([])
-      | selectattr('isdir')
-      | list
-    }}
-  loop_control:
-    label: "{{ item.path }}"
-  when: add_website_backup_enabled | bool
-
-- name: Grant the backup pull user read access to persistent workload files
-  ansible.posix.acl:
-    path: "{{ item.path }}"
-    entity: "{{ add_website_backup_user }}"
-    etype: user
-    permissions: r
-    state: present
-  loop: >-
-    {{
-      add_website_backup_data_entries.files | default([])
-      | selectattr('isreg')
-      | list
-    }}
-  loop_control:
-    label: "{{ item.path }}"
-  when: add_website_backup_enabled | bool
-
-- name: Set default backup pull ACLs on persistent workload data roots
-  ansible.posix.acl:
-    path: "{{ item }}"
-    entity: "{{ add_website_backup_user }}"
-    etype: user
-    permissions: rX
-    default: true
-    state: present
-  loop: "{{ add_website_backup_paths }}"
-  loop_control:
-    label: "{{ item }}"
-  when: add_website_backup_enabled | bool
-
-- name: Set default backup pull ACLs for existing workload data subdirectories
-  ansible.posix.acl:
-    path: "{{ item.path }}"
-    entity: "{{ add_website_backup_user }}"
-    etype: user
-    permissions: rX
-    default: true
-    state: present
-  loop: >-
-    {{
-      add_website_backup_data_entries.files | default([])
-      | selectattr('isdir')
-      | list
-    }}
-  loop_control:
-    label: "{{ item.path }}"
-  when: add_website_backup_enabled | bool
-
-- name: Ensure public workload artifact and trigger directories exist
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: directory
-    owner: "{{ add_website_artifact_owner }}"
-    group: "{{ add_website_artifact_group }}"
+- name: Install the website deploy script
+  ansible.builtin.template:
+    src: website-deploy.sh.j2
+    dest: "{{ add_website_deploy_script_path }}"
+    owner: root
+    group: root
     mode: "0755"
-  loop: >-
-    {{
-      add_website_services
-      | map('regex_replace', '^', add_website_project_dir ~ '/')
-      | list
-      + [add_website_trigger_dir]
-    }}
-  loop_control:
-    label: "{{ item }}"
 
-- name: Ensure the public deploy log exists
+- name: Install the website deploy cron entry
+  ansible.builtin.template:
+    src: website-deploy.cron.j2
+    dest: "{{ add_website_cron_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the website deploy logrotate configuration
+  ansible.builtin.template:
+    src: website-deploy.logrotate.j2
+    dest: "{{ add_website_logrotate_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Ensure the website deploy log exists
   ansible.builtin.file:
     path: "{{ add_website_log_file }}"
     state: touch
@@ -344,106 +390,9 @@
     mode: "0644"
   changed_when: false
 
-- name: Inspect the shared reverse-proxy network
-  ansible.builtin.command:
-    argv:
-      - docker
-      - network
-      - inspect
-      - "{{ add_website_proxy_network_name }}"
-  register: add_website_proxy_network
-  changed_when: false
-  failed_when: false
-
-- name: Create the shared reverse-proxy network
-  ansible.builtin.command:
-    argv:
-      - docker
-      - network
-      - create
-      - "{{ add_website_proxy_network_name }}"
-  when: add_website_proxy_network.rc != 0
-  changed_when: true
-
-- name: Render public workload Docker Compose file
-  ansible.builtin.template:
-    src: docker-compose.yml.j2
-    dest: "{{ add_website_compose_file }}"
-    owner: "{{ add_website_owner }}"
-    group: "{{ add_website_group }}"
-    mode: "0640"
-
-- name: Install the public deploy script
-  ansible.builtin.template:
-    src: public-deploy.sh.j2
-    dest: "{{ add_website_deploy_script_path }}"
-    owner: root
-    group: root
-    mode: "0755"
-
-- name: Install the public deploy cron entry
-  ansible.builtin.template:
-    src: public-deploy.cron.j2
-    dest: "{{ add_website_cron_file }}"
-    owner: root
-    group: root
-    mode: "0644"
-
-- name: Install the public deploy logrotate configuration
-  ansible.builtin.template:
-    src: public-deploy.logrotate.j2
-    dest: "{{ add_website_logrotate_file }}"
-    owner: root
-    group: root
-    mode: "0644"
-
-- name: Inspect available public workload images
-  ansible.builtin.command:
-    argv:
-      - docker
-      - image
-      - inspect
-      - "{{ add_website_image_prefix }}/{{ item }}:latest"
-  loop: "{{ add_website_services }}"
-  register: add_website_image_inspect
-  changed_when: false
-  failed_when: false
-  loop_control:
-    label: "{{ item }}"
-
-- name: Apply compose changes when every selected image is already loaded
-  ansible.builtin.command:
-    argv:
-      - docker
-      - compose
-      - up
-      - --detach
-      - --no-build
-    chdir: "{{ add_website_project_dir }}"
-  register: add_website_compose_up
-  changed_when: >-
-    (
-      (add_website_compose_up.stdout | default(''))
-      ~ (add_website_compose_up.stderr | default(''))
-    ) is search('(Created|Started|Recreated|Pulled)')
-  when: >-
-    (
-      add_website_image_inspect.results
-      | selectattr('rc', 'equalto', 0)
-      | list
-      | length
-    ) == (add_website_services | length)
-
-- name: Show public workload container status
-  ansible.builtin.command:
-    argv:
-      - docker
-      - compose
-      - ps
-    chdir: "{{ add_website_project_dir }}"
-  register: add_website_compose_ps
-  changed_when: false
-
-- name: Display public workload container status
+- name: Display rootless runtime status
   ansible.builtin.debug:
-    msg: "{{ add_website_compose_ps.stdout_lines }}"
+    msg: >-
+      {{ add_website_runtime_user }} rootless Docker is ready;
+      publish bundles at {{ add_website_incoming_dir }}/<name>/ and
+      trigger with {{ add_website_trigger_dir }}/<name>.deploy

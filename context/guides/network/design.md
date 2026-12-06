@@ -263,7 +263,7 @@ What this proves:
 | --- | --- | --- |
 | `co3d.eu` | website container or `gw1` → LAN service | Static site today |
 | `status.co3d.eu` | status container or `gw1` → LAN service | Optional; see open decisions |
-| `vpn.co3d.eu` | `wg-easy:80` | Admin UI; consider VPN-only or SSO |
+| `vpn.co3d.eu` | `127.0.0.1:51821` | wg-easy loopback UI; consider VPN-only or SSO |
 
 Only names with an explicit Caddy route are public. Everything else is reached
 through the VPN or the home WLAN.

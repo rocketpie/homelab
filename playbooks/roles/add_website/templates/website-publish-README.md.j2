@@ -1,132 +1,164 @@
 # Website publish key
 
-This key pair authenticates to `{{ add_website_publish_user }}`, 
-the account an external CI can use to publish public workload images to `{{ inventory_hostname }}`.
+Use this account from CI to publish a built image and manifest to
+`{{ inventory_hostname }}`.
 
-Files:
+| Item | Value |
+| --- | --- |
+| SSH user | `{{ add_website_publish_user }}` |
+| SSH key | private key paired with this account, provided by the host operator |
+| Writable root | `{{ add_website_data_root }}` |
+| Transport | `rsync` over SSH |
 
-- `{{ add_website_publish_key_path }}` - private key. Copy it into the CI secret.
-- `{{ add_website_publish_key_path }}.pub` - public key, authorized for the
-  publish account.
-- `{{ add_website_readme_path }}` - this file.
+The key is restricted to writes below the writable root. It cannot open a shell,
+read the host filesystem, or run Docker.
 
-The publish account has no sudo, is not in the `docker` group, and owns only
-`{{ add_website_project_dir }}/<service>/` and
-`{{ add_website_trigger_dir }}`. The compose file and deploy script are
-root-owned.
+Store the private key as `~/.ssh/website-publish` with mode `0600`.
 
-## Key rotation
+## Bundle
 
-Every run of the playbook replaces this key pair and revokes the previous CI
-key. Copy the new private key into the CI secret after each run. Set
-`add_website_publish_key_rotate: false` in the host vars to keep the current
-key across runs.
-
-{% if add_website_backup_enabled | bool %}
-## Backup key
-
-The host also creates `{{ add_website_backup_key_path }}`. That key belongs to
-`{{ add_website_backup_user }}` and is only for pulling persistent data from
-`{{ add_website_project_dir }}`. See `{{ add_website_backup_readme_path }}` on
-the host.
-
-{% endif %}
-## Fetch the private key
-
-As root on the host:
-
-```bash
-ssh root@{{ ansible_host | default(inventory_hostname) }} 'cat {{ add_website_publish_key_path }}'
+```text
+website.json
+<name>.tar.zst
+<name>.tar.zst.sha256        # optional but recommended
+environment.env              # optional container environment
 ```
 
-Store the output as a CI secret such as `WEBSITE_PUBLISH_KEY`, then write it in
-CI:
+## Manifest
 
-```bash
-mkdir -p ~/.ssh
-printf '%s\n' "$WEBSITE_PUBLISH_KEY" > ~/.ssh/website-publish
-chmod 600 ~/.ssh/website-publish
+```json
+{
+  "schemaVersion": 1,
+  "name": "haushalt",
+  "port": 8080,
+  "domains": ["haushalt.co3d.eu"],
+  "runAs": "1000:1000",
+  "runtime": {
+    "memory": "256m",
+    "pids": 128,
+    "readOnly": false
+  }
+}
 ```
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Website name: lowercase letters, digits, and single hyphens. |
+| `port` | Port the container listens on inside the container. |
+| `domains` | One or more public hostnames. DNS is managed by the publisher. |
+| `runAs` | Optional container UID:GID. Set it when the image writes data as a non-root user. |
+| `runtime.memory` | Optional memory limit, for example `256m` or `1g`. |
+| `runtime.pids` | Optional PID limit. |
+| `runtime.readOnly` | Optional read-only root filesystem. |
+
+Unknown fields are rejected. A domain must be under an allowed suffix and must
+not be reserved. `vpn.co3d.eu` is reserved. A domain already used by another
+website is rejected. An invalid manifest leaves the running website unchanged.
+
+## Environment file
+
+Put container environment variables in an optional `environment.env` in Docker
+`env_file` format:
+
+```text
+APP_MODE=production
+DATABASE_URL=sqlite:////data/app.db
+ADMIN_EMAIL=admin@example.net
+```
+
+The host stores it with mode `0600` and passes it to the container with Compose
+`env_file`. Do not put secrets in `website.json`; the manifest is not
+confidential. An empty `environment.env` clears the environment. If it is
+omitted from an image update, the existing environment file is kept.
+
+For an environment-only change, upload `website.json` and `environment.env`
+without an image archive, then upload `<name>.deploy`.
 
 ## Image contract
 
-CI builds the image. The host never builds. The host accepts an archive only
-when it contains the exact tag `{{ add_website_image_prefix }}/<service>:latest`
-and the image labels `com.co3d.service=public` and
-`com.co3d.service.name=<service>`.
+CI builds the image. The archive must contain the exact tag
+`{{ add_website_image_prefix }}/<name>:latest` and these labels:
 
-```bash
-# in CI, exact tag and labels matter
-docker buildx build --platform linux/amd64 --load \
-  --label com.co3d.service=public \
-  --label com.co3d.service.name=website \
-  -t {{ add_website_image_prefix }}/website:latest .
-docker save {{ add_website_image_prefix }}/website:latest | zstd -T0 -3 > website.tar.zst
-sha256sum website.tar.zst > website.tar.zst.sha256
+```text
+com.co3d.service=public
+com.co3d.service.name=<name>
 ```
 
-Replace `website` appropriately. The image must listen on the
-port Caddy routes to (`website` 80, `lobby` 8080, `haushalt` 8080).
-The `haushalt` image must write state under `/data` with a group-readable mode
-such as `0640`, so the backup pull account can read it.
+```bash
+docker buildx build --platform linux/amd64 --load \
+  --label com.co3d.service=public \
+  --label com.co3d.service.name=haushalt \
+  -t {{ add_website_image_prefix }}/haushalt:latest .
 
-`<service>.tar.zst.sha256` is optional. If present, the host verifies it before
-loading.
+docker save {{ add_website_image_prefix }}/haushalt:latest \
+  | zstd -T0 -3 > haushalt.tar.zst
+sha256sum haushalt.tar.zst > haushalt.tar.zst.sha256
+```
+
+The image must run rootless. Privileged containers, host networking, and host
+devices are not supported.
 
 ## Publish
+
+Upload the bundle, then upload an empty `<name>.deploy` marker:
 
 ```bash
 rsync -az --delete --chmod=D755,F644 \
   -e 'ssh -i ~/.ssh/website-publish -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new' \
-  website.tar.zst website.tar.zst.sha256 \
-  {{ add_website_publish_user }}@{{ ansible_host | default(inventory_hostname) }}:{{ add_website_project_dir }}/website/
+  website.json environment.env haushalt.tar.zst haushalt.tar.zst.sha256 \
+  {{ add_website_publish_user }}@{{ ansible_host | default(inventory_hostname) }}:incoming/haushalt/
 
-ssh -i ~/.ssh/website-publish -o IdentitiesOnly=yes \
-  {{ add_website_publish_user }}@{{ ansible_host | default(inventory_hostname) }} \
-  'touch {{ add_website_trigger_dir }}/website.restart'
+: > /tmp/haushalt.deploy
+rsync -az \
+  -e 'ssh -i ~/.ssh/website-publish -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new' \
+  /tmp/haushalt.deploy \
+  {{ add_website_publish_user }}@{{ ansible_host | default(inventory_hostname) }}:triggers/
 ```
 
-The marker filename is the compose service name. One marker deploys one
-service. The host consumes the marker before loading, so a bad archive cannot
-hot-loop.
+Always upload the bundle before the marker.
 
-## Verify
+## Update
+
+Repeat the publish with a rebuilt archive.
+
+For an environment-only change, upload `website.json` and `environment.env`
+without `<name>.tar.zst`, then upload the deploy marker.
+
+## Remove
+
+Upload an empty `<name>.remove` marker:
 
 ```bash
-ssh -i ~/.ssh/website-publish {{ add_website_publish_user }}@{{ ansible_host | default(inventory_hostname) }} \
-  'ls -la {{ add_website_project_dir }}/website {{ add_website_trigger_dir }}'
+: > /tmp/haushalt.remove
+rsync -az \
+  -e 'ssh -i ~/.ssh/website-publish -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new' \
+  /tmp/haushalt.remove \
+  {{ add_website_publish_user }}@{{ ansible_host | default(inventory_hostname) }}:triggers/
 ```
 
-On the host:
+Removal stops the container and removes its route. `data/` is kept.
 
-```bash
-sudo tail -f {{ add_website_log_file }}
-sudo docker compose -f {{ add_website_compose_file }} ps
+## DNS
+
+DNS is managed by the publisher at the provider. There is no wildcard and no
+on-demand hostname registration. Point the domain at the host before publishing.
+
+## Data and backup
+
+The only backed-up website state is:
+
+```text
+container: /data
+host:      {{ add_website_data_root }}/<name>/data
 ```
 
-A successful publish logs `loading`, `restarting`, and `deploy complete`.
+Write all persistent state there. Named volumes, host paths outside `/data`, and
+`environment.env` are not included in the backup.
 
-## Manual restart
+Storage mode requirements:
 
-Restart the currently loaded image without uploading an archive:
+- directories: `0750`
+- regular files: `0640` or another group-readable mode
 
-```bash
-cd {{ add_website_project_dir }} && sudo docker compose up -d --no-deps lobby
-```
-
-## Rollback
-
-Every successful publish prunes the previous public images. There is no image
-rollback on the host. Roll back by republishing the previous commit's archive.
-
-## Publishing security model
-
-The publish account (`{{ add_website_publish_user }}`) has no sudo, is not in
-the `docker` group, and owns only the artifact and trigger directories.
-
-Publishing does not execute build instructions on this host. CI sends a
-finished image archive; the host verifies its checksum when one is provided,
-loads it, checks the `com.co3d.service` labels, and restarts the container.
-
-The publish key still controls the code that runs. Treat it as permission to
-run arbitrary code in a container. Keep the key in CI secrets only, and rotate it after any suspicion.
+A file with mode `0600` masks the backup ACL and will not be backed up. The
+backup account is read-only and pulls `<name>/data/` from the host above.

@@ -56,16 +56,19 @@ foreach ($role in @("add_caddy", "add_firewall", "add_vpn_gateway", "add_website
 }
 
 if (Test-Path -LiteralPath (Join-Path $repoRoot "playbooks/roles/add_lobby")) {
-    throw "add_lobby must be removed; lobby is a published public workload."
+    throw "add_lobby must be removed; lobby is a published public website."
 }
-Write-Host "[ok] add_lobby is removed"
+Write-Host "[ok] legacy add_lobby role is removed"
 
 $backupReadmeTemplate = Join-Path $repoRoot "playbooks/roles/add_website/templates/website-backup-README.md.j2"
 foreach ($template in @(
-        "docker-compose.yml.j2",
-        "public-deploy.sh.j2",
-        "public-deploy.cron.j2",
-        "public-deploy.logrotate.j2",
+        "website-schema.json",
+        "website-policy.json.j2",
+        "website-validate.py.j2",
+        "website-deploy.sh.j2",
+        "website-deploy.cron.j2",
+        "website-deploy.logrotate.j2",
+        "website-publish-README.md.j2",
         "website-backup-README.md.j2"
     )) {
     Assert-Path (Join-Path $repoRoot "playbooks/roles/add_website/templates/$template")
@@ -73,18 +76,16 @@ foreach ($template in @(
 
 $backupReadmeContent = Get-Content -LiteralPath $backupReadmeTemplate -Raw
 foreach ($requiredText in @(
-        "Data location",
-        "UID/GID",
-        "Container run user",
+        "0640",
         "rsync",
-        "add_website_haushalt_data_dir",
-        "add_website_backup_pull_target_dir"
+        "rrsync",
+        "add_website_data_root"
     )) {
     if ($backupReadmeContent -notmatch ([regex]::Escape($requiredText))) {
         throw "Backup README template is missing: $requiredText"
     }
 }
-Write-Host "[ok] backup readme covers location, IDs, and rsync"
+Write-Host "[ok] backup readme covers location, permissions, and rsync"
 
 $inventoryJson = & ansible-inventory -i $inventory --list | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) {
@@ -164,11 +165,8 @@ foreach ($hostName in $vserverHostNames) {
         throw "Missing required host var on $hostName`: add_caddy_routes"
     }
 
+    # Static routes may be empty: website routes are registered dynamically.
     $routes = @($hostVarsJson.add_caddy_routes)
-    if ($routes.Count -eq 0) {
-        throw "$hostName has no add_caddy_routes."
-    }
-
     foreach ($route in $routes) {
         $hostnames = @($route.hostnames)
         if ($hostnames.Count -eq 0) {
@@ -212,6 +210,7 @@ foreach ($hostName in $vserverHostNames) {
             "add_website_join_proxy_network",
             "add_website_pull_images",
             "add_website_placeholder_enabled",
+            "add_website_services",
             "add_lobby_domain"
         )
 
@@ -221,32 +220,21 @@ foreach ($hostName in $vserverHostNames) {
             }
         }
 
-        if ($hostVarsContent -notmatch "(?m)^\s*add_website_services\s*:") {
-            throw "Missing required host var on $hostName`: add_website_services"
-        }
-
-        $services = @($hostVarsJson.add_website_services)
-        if ($services.Count -eq 0) {
-            throw "$hostName has an empty add_website_services."
-        }
-        if (@($services | Select-Object -Unique).Count -ne $services.Count) {
-            throw "$hostName has duplicate add_website_services entries."
-        }
-
-        foreach ($service in $services) {
-            if ($service -notin @("website", "lobby", "haushalt")) {
-                throw "Unsupported add_website_services entry on $hostName`: $service"
-            }
-
-            $routed = @($routes | Where-Object {
-                    [string]$_.upstream -like "${service}:*"
-                })
-            if ($routed.Count -eq 0) {
-                throw "$hostName publishes service '$service' but has no add_caddy_routes upstream starting with '${service}:'."
+        foreach ($key in @(
+                "add_website_domain_suffixes",
+                "add_website_reserved_domains"
+            )) {
+            if ($hostVarsContent -notmatch "(?m)^\s*$([regex]::Escape($key))\s*:") {
+                throw "Missing website policy on $hostName`: $key"
             }
         }
 
-        Write-Host "[ok] $hostName website services: $($services -join ', ')"
+        $reservedDomains = @($hostVarsJson.add_website_reserved_domains)
+        if ($reservedDomains -notcontains "vpn.co3d.eu") {
+            throw "$hostName must reserve vpn.co3d.eu from website registration."
+        }
+
+        Write-Host "[ok] $hostName website policy"
     }
 
     $removedGatewayKeys = @(
@@ -273,7 +261,7 @@ if ($duplicateRouteHostnames.Count -gt 0) {
     Write-Warning "Caddy route hostnames are declared on more than one host: $($duplicateRouteHostnames -join ', '). DNS now decides which host receives traffic."
 }
 
-Write-Host "[ok] caddy routes cover every selected website service"
+Write-Host "[ok] caddy routes and website policy are valid"
 
 $playbookContent = Get-Content -LiteralPath $playbook -Raw
 if ($playbookContent -match 'add_proxmox_vm|export_autoinstall_seed|proxmox_api') {

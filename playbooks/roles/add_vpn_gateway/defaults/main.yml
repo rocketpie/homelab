@@ -10,6 +10,8 @@ add_vpn_gateway_proxy_network_name: vpn-gateway-proxy
 add_vpn_gateway_wg_easy_image: ghcr.io/wg-easy/wg-easy:15.5
 add_vpn_gateway_wg_easy_container_name: wg-easy
 add_vpn_gateway_wg_easy_proxy_port: 80
+add_vpn_gateway_wg_easy_ui_host: 127.0.0.1
+add_vpn_gateway_wg_easy_ui_port: 51821
 add_vpn_gateway_wg_easy_wg_port: 51820
 add_vpn_gateway_wg_easy_init_username: admin
 add_vpn_gateway_wg_easy_init_password: ""

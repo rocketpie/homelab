@@ -1,7 +1,7 @@
 # Public gateway vServer host vars.
 #
 # The host is a member of both the vpn_gateway and website inventory groups.
-# It runs both wg-easy and website workloads (minigames)
+# It runs wg-easy plus the website agent.
 
 ansible_user: root
 
@@ -22,25 +22,20 @@ add_firewall_wireguard_ports:
 # add_caddy_use_internal_tls: true
 add_caddy_acme_email: "lars@co3d.eu"
 add_caddy_routes:
+  # Caddy runs on host networking. wg-easy publishes its UI on loopback.
   - hostnames:
       - "vpn.co3d.eu"
-    upstream: "wg-easy:80"
-  - hostnames:
-      - "co3d.eu"
-    upstream: "website:80"
-  - hostnames:
-      - "lobby.co3d.eu"
-    upstream: "lobby:8080"
-  # Later, route a public name to a VPN-connected homelab service:
-  # - hostnames:
-  #     - "service.vpn.co3d.eu"
-  #   upstream: "10.13.0.20:8080"
+    upstream: "127.0.0.1:51821"
 
 add_vpn_gateway_wg_easy_init_host: "vpn.co3d.eu"
 
-add_website_services:
-  - website
-  - lobby
+add_website_domain_suffixes:
+  - co3d.eu
+add_website_reserved_domains:
+  - vpn.co3d.eu
+
+add_website_backup_pull_host: "{{ dns_name }}"
+add_website_publish_key_rotate: false
 
 # Optional: importing an existing wg-easy database.
 # It contains wireguard keys, so keep the file outside the repository.
