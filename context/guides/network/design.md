@@ -371,6 +371,14 @@ also removes the need for wg-easy client-to-client forwarding for DNS.
 If the site link is down, VPN access to the LAN is down anyway, so there is no
 useful fallback.
 
+This applies to road-warrior clients. A LAN host that still runs a per-host
+WireGuard client must keep its netplan resolver: a pushed `DNS =` line makes
+`systemd-resolved` default-route `.lan` queries over the overlay, which breaks
+LAN name resolution when the overlay DNS peer is unhealthy. The
+`add_vpn_client` role strips `DNS =` by default for this reason; opt in with
+`add_vpn_client_use_vpn_dns: true` only when the tunnel really must provide the
+host's resolver.
+
 ### Client-to-client
 
 Disable it unless a concrete service needs peer-to-peer traffic. Under Model A,

@@ -11,3 +11,9 @@ add_vpn_client_service_name: "wg-quick@{{ add_vpn_client_interface_name }}"
 add_vpn_client_config: ""
 add_vpn_client_overlay_ipv4: ""
 add_vpn_client_overlay_ipv4_regex: '(?im)^Address\s*=\s*([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)(?:/\d+)?(?:\s*,.*)?\s*$'
+
+# Homelab VMs get DNS from netplan/Unbound. A DNS entry in the WireGuard
+# client config makes wg-quick register the overlay as a systemd-resolved
+# default resolver, which can break .lan lookups when the tunnel or the
+# overlay DNS peer is unhealthy. Strip it unless a host explicitly opts in.
+add_vpn_client_use_vpn_dns: false

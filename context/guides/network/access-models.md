@@ -69,6 +69,17 @@ This is the current repository direction and the smallest change from today.
 Its cost is two names per service, two SANs per certificate, and per-host VPN
 enrollment for every new service host.
 
+Model B has a DNS pitfall on hosts that are already on the LAN. The per-host
+WireGuard client config can carry a `DNS =` entry (for example the netcontroller
+overlay addresses `10.13.0.9` and `10.13.0.10`). `wg-quick` registers that with
+`systemd-resolved` as a default-route resolver, so `.lan` queries are also sent
+over the overlay. If the overlay DNS peer is unreachable, LAN name resolution
+times out even though the netplan resolver is correct. This was observed on
+`dockerhost2` as `lookup backup.lan on 127.0.0.53 ... i/o timeout` while Unbound
+was healthy. LAN hosts must keep their LAN resolver; the `add_vpn_client` role
+now strips `DNS =` from the rendered config unless the host sets
+`add_vpn_client_use_vpn_dns: true`.
+
 ## Model C — split-horizon DNS
 
 Each service host still has an overlay address (as in B), but DNS publishes one

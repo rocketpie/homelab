@@ -101,6 +101,22 @@ Option A means:
 - Validate with `dig @192.168.178.1 example.com` and
   `dig @192.168.178.193 example.com`.
 
+### Per-host VPN DNS overrides LAN DNS
+
+- A per-host WireGuard client config can contain a `DNS =` entry such as the
+  netcontroller overlays `10.13.0.9` and `10.13.0.10`.
+- `wg-quick` registers that entry with `systemd-resolved` as a default-route
+  resolver, so `.lan` queries are also sent over the VPN.
+- If the overlay DNS peer is unreachable, LAN lookups time out even though the
+  netplan resolver is healthy. On `dockerhost2` this surfaced as
+  `lookup backup.lan on 127.0.0.53 ... i/o timeout`.
+- LAN hosts must keep their LAN resolver. `add_vpn_client` now strips `DNS =`
+  from the rendered config unless `add_vpn_client_use_vpn_dns: true` is set.
+- Road-warrior DNS is separate: it still needs a reachable resolver over the
+  tunnel, either through client-to-client forwarding or under the site-link
+  model.
+- Validate with `resolvectl dns co3d` and `resolvectl query backup.lan`.
+
 ### Unbound is currently open
 
 - `playbooks/roles/add_unbound/templates/homelab-server.conf.j2` currently
@@ -268,6 +284,8 @@ Option A means:
 ## Migration TODO
 
 - [ ] Keep the existing per-host WireGuard clients during the transition.
+- [ ] Verify per-host clients do not override the LAN resolver on LAN hosts
+      (`resolvectl dns co3d` must not list overlay DNS).
 - [ ] Add the site link alongside the existing per-host peers.
 - [ ] Validate the site link before changing any DNS record.
 - [ ] Move one low-risk service first, for example `immich.lan`.

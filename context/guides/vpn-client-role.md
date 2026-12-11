@@ -66,3 +66,18 @@ bindings use `add_vpn_client_overlay_ipv4`. Inventory-derived `.vpn.lan` names
 follow the same rule. If a host advertises a `.vpn.lan` name without
 `add_vpn_client_overlay_ipv4`, `add_unbound` fails rather than publishing the
 LAN IP by mistake.
+
+The role keeps the host's LAN resolver. A `DNS =` line in the vaulted WireGuard
+client config is removed from the rendered `/etc/wireguard/<interface>.conf`
+unless the host sets:
+
+```yaml
+add_vpn_client_use_vpn_dns: true
+```
+
+This matters because `wg-quick` registers every `DNS =` entry with
+`systemd-resolved` as a default-route resolver. If the VPN config points at
+overlay addresses such as the netcontrollers (`10.13.0.9`, `10.13.0.10`) and
+that overlay path is unhealthy, `.lan` lookups fail even though the LAN
+resolver is configured correctly. Hosts on the home LAN should use the LAN
+resolver; the VPN DNS entries are intended for road-warrior clients.

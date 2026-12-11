@@ -59,7 +59,18 @@
 
     - name: Install WireGuard client config
       ansible.builtin.copy:
-        content: "{{ add_vpn_client_config | trim ~ '\n' }}"
+        content: |
+          {{
+            (
+              add_vpn_client_config
+              if (add_vpn_client_use_vpn_dns | bool)
+              else (
+                add_vpn_client_config
+                | regex_replace('(?im)^[ \t]*DNS[ \t]*=.*(?:\r?\n|$)', '')
+              )
+            )
+            | trim
+          }}
         dest: "{{ add_vpn_client_config_path }}"
         owner: root
         group: root
