@@ -42,7 +42,7 @@ add_immich_db_password: "IMMICH_DB_PASSWORD_HERE"
 ## Version Pinning
 
 The role writes the official `.env` style variables and defaults
-`add_immich_version` to `v2`, which tracks the current stable major line.
+`add_immich_version` to `v3`, which tracks the current stable major line.
 Pin a specific Immich release by overriding `add_immich_version` in host vars if
 you need a controlled upgrade or rollback.
 
