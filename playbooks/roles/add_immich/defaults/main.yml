@@ -14,6 +14,7 @@ add_immich_project_env_path: "{{ add_immich_project_dir }}/.env"
 add_immich_listen_port: 2283
 add_immich_time_zone: UTC
 add_immich_version: v3
+add_immich_machine_learning_model_revision: v2
 
 add_immich_server_image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}
 add_immich_machine_learning_image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-release}
