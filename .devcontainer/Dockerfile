@@ -1,5 +1,7 @@
 FROM mcr.microsoft.com/devcontainers/base:ubuntu-24.04
 
+ARG GO_VERSION=1.27.5
+
 # Install OpenCode 2 as the vscode user (installs to ~/.opencode/bin).
 USER vscode
 RUN curl -fsSL https://opencode.ai/v2/install | bash \
@@ -26,6 +28,35 @@ RUN apt-get update -o Acquire::Retries=2 \
         xorriso \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
+
+# Install the Go toolchain used by context/monitoring. Keep GOTOOLCHAIN=local so
+# the image does not silently download a different toolchain at build time.
+RUN set -eux; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+        amd64) goarch="amd64"; gosum="174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91" ;; \
+        arm64) goarch="arm64"; gosum="6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb" ;; \
+        *) echo "troubleshoot: unsupported architecture: $arch" >&2; exit 1 ;; \
+    esac; \
+    url="https://go.dev/dl/go${GO_VERSION}.linux-${goarch}.tar.gz"; \
+    if ! curl -fsSL \
+        --retry 3 \
+        --retry-delay 5 \
+        --retry-all-errors \
+        --connect-timeout 30 \
+        --output /tmp/go.tar.gz \
+        "$url"; then \
+        echo "troubleshoot: could not download $url" >&2; \
+        exit 1; \
+    fi; \
+    echo "${gosum}  /tmp/go.tar.gz" | sha256sum -c -; \
+    tar -C /usr/local -xzf /tmp/go.tar.gz; \
+    rm -f /tmp/go.tar.gz; \
+    /usr/local/go/bin/go version
+
+ENV PATH="/usr/local/go/bin:${PATH}"
+ENV GOTOOLCHAIN="local"
+ENV GOPATH="/home/vscode/go"
 
 # Install PowerShell from the Microsoft package repository.
 RUN set -eux; \

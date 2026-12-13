@@ -33,6 +33,7 @@ add_website_domain_suffixes:
   - co3d.eu
 add_website_reserved_domains:
   - vpn.co3d.eu
+  - status.co3d.eu
 
 add_website_backup_pull_host: "{{ dns_name }}"
 add_website_publish_key_rotate: false
@@ -47,5 +48,10 @@ add_website_publish_key_rotate: false
 # Optional: The password is only used on the first start when no `wg-easy.db` exists. Skip this when importing an existing database.
 # After setup, the playbook stops rendering the `INIT_*` variables.
 
+# Monitoring app (not deployed yet).
+add_monitoring_app_bootstrap_admin_emails: "lars@co3d.eu"
+
 # vault.yml:
 # add_vpn_gateway_wg_easy_init_password: "SECRET_VALUE_HERE"
+# add_monitoring_app_smtp_url: "SECRET_VALUE_HERE"
+# add_monitoring_app_kuma_api_key: "SECRET_VALUE_HERE"

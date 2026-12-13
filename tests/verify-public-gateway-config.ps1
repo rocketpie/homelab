@@ -242,6 +242,9 @@ foreach ($hostName in $vserverHostNames) {
         if ($reservedDomains -notcontains "vpn.co3d.eu") {
             throw "$hostName must reserve vpn.co3d.eu from website registration."
         }
+        if ($reservedDomains -notcontains "status.co3d.eu") {
+            throw "$hostName must reserve status.co3d.eu from website registration."
+        }
 
         Write-Host "[ok] $hostName website policy"
     }

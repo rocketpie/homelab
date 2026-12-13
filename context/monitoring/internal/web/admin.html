@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Administration · Monitoring</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <strong>Homelab monitoring</strong>
+    <nav>
+      <a href="/">Status</a>
+      <span>Administration</span>
+      <button id="logout" type="button" class="link">Sign out</button>
+    </nav>
+  </header>
+
+  <main>
+    <p id="message" class="status" role="status" aria-live="polite"></p>
+
+    <section>
+      <h1>Allowlist</h1>
+      <form id="add-user" class="inline-form">
+        <label for="new-email">E-mail</label>
+        <input id="new-email" name="email" type="email" required>
+        <label for="new-name">Name</label>
+        <input id="new-name" name="name" type="text" maxlength="100">
+        <label class="checkbox">
+          <input id="new-admin" name="isAdmin" type="checkbox"> Administrator
+        </label>
+        <button type="submit">Add user</button>
+      </form>
+      <div id="users"></div>
+    </section>
+
+    <section>
+      <h2>Registration requests</h2>
+      <p class="muted">
+        Approval adds the address to the allowlist. The requester still has to
+        prove mailbox ownership with a normal sign-in link.
+      </p>
+      <div id="requests"></div>
+    </section>
+
+    <section>
+      <h2>Active sessions</h2>
+      <div id="sessions"></div>
+    </section>
+  </main>
+
+  <script src="/static/admin.js" type="module"></script>
+</body>
+</html>

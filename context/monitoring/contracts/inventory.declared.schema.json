@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://homelab.local/monitoring/inventory.declared.schema.json",
+  "title": "Declared inventory",
+  "description": "What the repository intends to exist. Never contains secrets, credentials, or unnecessary IP addresses.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "generatedAt", "commit", "hosts"],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,40}$"
+    },
+    "hosts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/host"
+      }
+    }
+  },
+  "$defs": {
+    "host": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "role",
+        "exposure",
+        "managed",
+        "services",
+        "declaredImages"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Primary role, for example gateway, docker, dns, backup, admin, or unmanaged."
+        },
+        "exposure": {
+          "type": "string",
+          "enum": ["public", "vpn", "internal"]
+        },
+        "managed": {
+          "type": "boolean",
+          "description": "False for explicitly documented hosts that Ansible does not manage."
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "declaredImages": {
+          "type": "object",
+          "description": "Container image references as declared, including tags or digests. Observed digests belong in inventory.observed.json.",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "declaredVersions": {
+          "type": "object",
+          "description": "Non-container software versions, for example a host package or a source build.",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

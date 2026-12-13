@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-13T00:00:00Z",
+  "commit": "6454dbb",
+  "hosts": [
+    {
+      "id": "gateway1",
+      "role": "gateway",
+      "exposure": "public",
+      "managed": true,
+      "services": ["caddy", "monitoring-app", "uptime-kuma", "restic-client"],
+      "declaredImages": {
+        "caddy": "caddy:2.11.7-alpine",
+        "uptime-kuma": "louislam/uptime-kuma:2.5.13"
+      },
+      "declaredVersions": {
+        "monitoring-app": "0.1.0"
+      }
+    },
+    {
+      "id": "dockerhost2",
+      "role": "docker",
+      "exposure": "vpn",
+      "managed": true,
+      "services": ["immich", "paperless", "restic-client"],
+      "declaredImages": {
+        "immich-server": "ghcr.io/immich-app/immich-server:v3",
+        "paperless-ngx": "ghcr.io/paperless-ngx/paperless-ngx:latest"
+      },
+      "declaredVersions": {}
+    },
+    {
+      "id": "restic1",
+      "role": "backup",
+      "exposure": "vpn",
+      "managed": true,
+      "services": ["restic-server"],
+      "declaredImages": {},
+      "declaredVersions": {
+        "rest-server": "0.14.0"
+      }
+    },
+    {
+      "id": "dockerhost1",
+      "role": "unmanaged",
+      "exposure": "internal",
+      "managed": false,
+      "services": [],
+      "declaredImages": {},
+      "declaredVersions": {}
+    }
+  ]
+}

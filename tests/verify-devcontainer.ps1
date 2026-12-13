@@ -44,12 +44,14 @@ function Assert-NoLegacyAnsibleKeyMaterial {
 Assert-Command "ansible-playbook"
 Assert-Command "ansible-lint"
 Assert-Command "ansible-vault"
+Assert-Command "go"
 Assert-Command "sshpass"
 Assert-Command "xorriso"
 
 Assert-NoLegacyAnsibleKeyMaterial
 
 Write-Host "[ok] $(& ansible-playbook --version | Select-Object -First 1)"
+Write-Host "[ok] $(& go version)"
 
 $collectionsPath = $env:ANSIBLE_COLLECTIONS_PATH
 if ([string]::IsNullOrWhiteSpace($collectionsPath)) {

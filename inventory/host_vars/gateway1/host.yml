@@ -10,14 +10,22 @@ add_firewall_allowed_udp_ports:
 
 add_caddy_acme_email: "lars@co3d.eu"
 
-# Public routes are registered per website by the deploy agent. This host has
-# no permanent Ansible-managed routes; vpn.co3d.eu is reserved by policy.
-add_caddy_routes: []
+# Permanent infrastructure routes. The status app is the only public service
+# owned by the monitoring appliance; Kuma itself stays loopback/VPN-only.
+# The app service is not deployed by add_monitoring yet, so Caddy returns 502
+# until that listener exists.
+add_caddy_routes:
+  - hostnames:
+      - "status.co3d.eu"
+    upstream: "127.0.0.1:3002"
 
+# Public routes are registered per website by the deploy agent. Reserve the
+# monitoring app and vpn.co3d.eu so a website deploy cannot claim them.
 add_website_domain_suffixes:
   - co3d.eu
 add_website_reserved_domains:
   - vpn.co3d.eu
+  - status.co3d.eu
 
 # The backup host reaches this public gateway over SSH.
 add_website_backup_pull_host: "{{ dns_name }}"
@@ -49,6 +57,9 @@ add_restic_client_host_extra_scripts:
   - name: "monitoring-restore"
     link_target: "/usr/local/sbin/monitoring-restore"
 
+# Monitoring app (not deployed yet).
+add_monitoring_app_bootstrap_admin_emails: "lars@co3d.eu"
+
 # vault.yml:
 # add_vpn_client_config: |
 #   SECRET_VALUE_HERE
@@ -58,3 +69,5 @@ add_restic_client_host_extra_scripts:
 #     rest_username: "SECRET_VALUE_HERE"
 #     rest_password: "SECRET_VALUE_HERE"
 #     repository_password: "SECRET_VALUE_HERE"
+# add_monitoring_app_smtp_url: "SECRET_VALUE_HERE"
+# add_monitoring_app_kuma_api_key: "SECRET_VALUE_HERE"

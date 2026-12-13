@@ -8,6 +8,23 @@ add_monitoring_backup_dir: "{{ add_monitoring_project_dir }}/backup"
 add_monitoring_owner: root
 add_monitoring_group: root
 
+# Every monitoring host publishes the same declared inventory. There is no
+# separate declaration file: the exporter reads the inventory, group defaults,
+# host overrides, DNS records, and role defaults during the deployment.
+add_monitoring_snapshot_dir: "{{ add_monitoring_data_dir }}/snapshots"
+add_monitoring_declared_inventory_path: >-
+  {{ add_monitoring_snapshot_dir }}/inventory.declared.json
+add_monitoring_repo_root: "{{ playbook_dir | dirname }}"
+add_monitoring_app_version: "0.1.0"
+add_monitoring_export_roles:
+  - add_caddy
+  - add_monitoring
+  - add_vpn_gateway
+  - add_immich
+  - add_paperless
+  - add_restic_server
+  - add_rclone
+
 add_monitoring_packages:
   - python3-minimal
   - rsync

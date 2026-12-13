@@ -27,11 +27,9 @@ PY
 chmod 0600 "$tmp_db"
 mv -f "$tmp_db" "$staging_dir/$db_name"
 
-for name in upload screenshots docker-tls; do
-  if [[ -d "$live_dir/$name" ]]; then
-    rsync -a --delete "$live_dir/$name/" "$staging_dir/$name/"
-  fi
-done
+if [[ -d "$live_dir/docker-tls" ]]; then
+  rsync -a --delete "$live_dir/docker-tls/" "$staging_dir/docker-tls/"
+fi
 
 if [[ -f "$live_dir/db-config.json" ]]; then
   install -m 0600 "$live_dir/db-config.json" "$staging_dir/db-config.json"

@@ -1,0 +1,215 @@
+const message = document.querySelector('#message');
+const usersRoot = document.querySelector('#users');
+const requestsRoot = document.querySelector('#requests');
+const sessionsRoot = document.querySelector('#sessions');
+
+document.querySelector('#logout').addEventListener('click', async () => {
+  await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+  window.location.assign('/login');
+});
+
+document.querySelector('#add-user').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  await act('/api/admin/users', 'POST', {
+    email: form.email.value,
+    name: form.name.value,
+    isAdmin: form.isAdmin.checked,
+  });
+  form.reset();
+});
+
+start();
+
+async function start() {
+  try {
+    await refresh();
+  } catch (error) {
+    setMessage(error.message);
+  }
+}
+
+async function refresh() {
+  const [users, requests, sessions] = await Promise.all([
+    request('/api/admin/users'),
+    request('/api/admin/requests'),
+    request('/api/admin/sessions'),
+  ]);
+
+  renderUsers(users.users);
+  renderRequests(requests.requests);
+  renderSessions(sessions.sessions);
+}
+
+function renderUsers(users) {
+  usersRoot.replaceChildren(
+    dataTable(
+      ['E-mail', 'Name', 'Role', 'Added', ''],
+      users.map((user) =>
+        element(
+          'tr',
+          {},
+          element('td', { text: user.email }),
+          element('td', { text: user.name || '—' }),
+          element('td', { text: user.isAdmin ? 'Administrator' : 'User' }),
+          element('td', { text: formatDate(user.createdAt) }),
+          element(
+            'td',
+            { class: 'actions' },
+            element('button', {
+              type: 'button',
+              text: user.isAdmin ? 'Remove admin' : 'Make admin',
+              onclick: () =>
+                act(`/api/admin/users/${user.id}`, 'PATCH', { isAdmin: !user.isAdmin }),
+            }),
+            element('button', {
+              type: 'button',
+              class: 'danger',
+              text: 'Remove',
+              onclick: () => {
+                if (confirm(`Remove ${user.email} from the allowlist?`)) {
+                  act(`/api/admin/users/${user.id}`, 'DELETE');
+                }
+              },
+            }),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+function renderRequests(requests) {
+  requestsRoot.replaceChildren(
+    dataTable(
+      ['E-mail', 'First requested', 'Last requested', ''],
+      requests.map((entry) =>
+        element(
+          'tr',
+          {},
+          element('td', { text: entry.email }),
+          element('td', { text: formatDate(entry.created_at) }),
+          element('td', { text: formatDate(entry.last_requested_at) }),
+          element(
+            'td',
+            { class: 'actions' },
+            element('button', {
+              type: 'button',
+              text: 'Approve',
+              onclick: () => act(`/api/admin/requests/${entry.id}/approve`, 'POST'),
+            }),
+            element('button', {
+              type: 'button',
+              class: 'danger',
+              text: 'Reject',
+              onclick: () => act(`/api/admin/requests/${entry.id}`, 'DELETE'),
+            }),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+function renderSessions(sessions) {
+  sessionsRoot.replaceChildren(
+    dataTable(
+      ['E-mail', 'Signed in', 'Last seen', 'Client', ''],
+      sessions.map((session) =>
+        element(
+          'tr',
+          {},
+          element('td', { text: session.email }),
+          element('td', { text: formatDate(session.authorized_at) }),
+          element('td', { text: formatDate(session.last_seen_at) }),
+          element('td', {
+            class: 'truncate',
+            title: session.user_agent || '',
+            text: session.user_agent || '—',
+          }),
+          element(
+            'td',
+            { class: 'actions' },
+            element('button', {
+              type: 'button',
+              class: 'danger',
+              text: 'Revoke',
+              onclick: () => act(`/api/admin/sessions/${session.id}`, 'DELETE'),
+            }),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+async function act(url, method, body) {
+  setMessage('');
+  try {
+    await request(url, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    await refresh();
+    setMessage('Saved.');
+  } catch (error) {
+    setMessage(error.message);
+  }
+}
+
+async function request(url, options) {
+  const response = await fetch(url, options);
+  if (response.status === 401) {
+    window.location.assign('/login');
+  }
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(body.error || `Request failed (${response.status}).`);
+  }
+  return body;
+}
+
+function dataTable(headers, rows) {
+  if (rows.length === 0) {
+    return element('p', { class: 'muted', text: 'None.' });
+  }
+
+  return element(
+    'table',
+    {},
+    element('thead', {}, element('tr', {}, ...headers.map((header) => element('th', { text: header })))),
+    element('tbody', {}, ...rows),
+  );
+}
+
+function formatDate(value) {
+  if (!value) {
+    return '—';
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+}
+
+function setMessage(text) {
+  message.textContent = text;
+}
+
+function element(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key === 'class') {
+      node.className = value;
+    } else if (key === 'text') {
+      node.textContent = value;
+    } else if (key === 'onclick') {
+      node.addEventListener('click', value);
+    } else if (value !== undefined && value !== null && value !== false) {
+      node.setAttribute(key, String(value));
+    }
+  }
+  for (const child of children) {
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}

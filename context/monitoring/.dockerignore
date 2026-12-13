@@ -1,0 +1,9 @@
+data
+.env
+.git
+docs
+README.md
+Dockerfile
+.dockerignore
+*.log
+monitoring

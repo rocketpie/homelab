@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Status · Monitoring</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <strong>Homelab monitoring</strong>
+    <nav>
+      <a href="/">Rack</a>
+      <a href="/admin" id="admin-link" hidden>Administration</a>
+      <button id="logout" type="button" class="link">Sign out</button>
+    </nav>
+  </header>
+
+  <main>
+    <div class="rack-head">
+      <div>
+        <h1>Rack</h1>
+        <p class="muted">
+          <span id="summary">Loading…</span>
+          <span id="inventory-meta"></span>
+        </p>
+      </div>
+      <div id="kuma-state" class="connection" data-state="unknown">Kuma unknown</div>
+    </div>
+
+    <p id="message" class="status" role="status" aria-live="polite"></p>
+
+    <section id="rack" class="rack" aria-label="Rack"></section>
+
+    <section id="external-section" hidden>
+      <h2>External</h2>
+      <p class="muted">Declared but not managed by Ansible.</p>
+      <div id="external" class="external-grid"></div>
+    </section>
+
+    <section id="other-section" hidden>
+      <h2>Infrastructure checks</h2>
+      <p class="muted">Kuma monitors that are not attached to a rack unit.</p>
+      <div id="other-checks" class="check-grid"></div>
+    </section>
+
+    <p class="muted footer">
+      <a href="/api/state" target="_blank" rel="noreferrer">Raw JSON contracts</a>
+      <span id="commit"></span>
+    </p>
+  </main>
+
+  <script src="/static/dashboard.js" type="module"></script>
+</body>
+</html>

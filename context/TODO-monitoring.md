@@ -4,20 +4,37 @@ Status: **draft**
 
 ## Current implementation
 
-`add_monitoring` is wired into `gateway1` through the `monitoring` inventory
-group and `playbooks/add-public-gateway.yml`. It deploys digest-pinned Uptime
-Kuma 2.x at `/opt/monitoring`, loopback-only, with persistent SQLite data, a
-dedicated WireGuard peer, split DNS, a consistent SQLite snapshot staging
-directory, and a working restic backup plus admin scripts/timer. The restic
-retention entry for `gateway1/monitoring` still needs a successful restic1 run.
+`add_monitoring` is wired through the `monitoring` inventory
+group and `playbooks/add-public-gateway.yml`. 
+
+gateway(s) needs vpn and split DNS.
+
+It deploys digest-pinned Uptime Kuma 2.x at `/opt/monitoring`, 
+loopback-only, with persistent SQLite data, a consistent SQLite snapshot staging
+directory, and a working restic backup plus admin scripts/timer.
 See [`context/guides/monitoring-appliance.md`](guides/monitoring-appliance.md).
+
+The public app lives in [`context/monitoring/`](monitoring/README.md): a Go
+passwordless-auth web app that serves the `status.co3d.eu` rack view. Rack units
+come from the declared inventory; blinkenlights come from Kuma `/metrics`.
+Allowlist and session management are in the admin UI; there is no CLI. It builds
+as a single static binary. Caddy is configured to proxy `status.co3d.eu` to
+`127.0.0.1:3002`, but no app service is deployed yet. Its SQLite database holds
+identity only. The declared-inventory contract and export plan live in
+[`context/monitoring/contracts/`](monitoring/contracts/README.md) and
+[`context/llm/monitoring-inventory-export.md`](llm/monitoring-inventory-export.md).
+`add_monitoring` generates the declared inventory on every monitoring host from
+the existing inventory, group membership, role defaults, host overrides, and DNS
+records. There is no separate declaration map. The JSON is written to
+`/opt/monitoring/data/snapshots/inventory.declared.json`; it is regenerated on
+deployment and is not backed up or restored.
 
 ## Goal
 
 Build a monitoring layer that answers three questions:
 
-1. **Is it reachable and running?** Hosts, services, DNS, VPN, public endpoints.
-2. **Is it actually working?** Backup freshness, retention, rclone sync, certificate expiry, update drift.
+1. **What is there?** Hosts, services, DNS, VPN, public endpoints.
+2. **Is it up, running and actually working?** Backup freshness, retention, rclone sync, certificate expiry, update drift.
 3. **Is it safe?** Actionable CVEs and pending security updates, with enough context to know which component and exposure they affect.
 
 The layer also produces stable JSON contracts for a future inventory/CVE UI. That UI is a consumer of this plan, not part of it.
@@ -30,7 +47,6 @@ Triggers:
 
 Non-goals:
 
-- the rack/status app, its auth, and its deployment
 - automatic remediation
 - full SIEM or log aggregation
 - replacing Proxmox or Docker-native health checks
@@ -69,8 +85,8 @@ public gateway (independent of the hypervisor)
 │      └── snapshots (JSON volume or static server)           │
 │                                                             │
 │  data/                                                      │
-│    kuma/       SQLite + uploads, backed up                  │
-│    snapshots/  inventory, backups, security JSON            │
+│    kuma/       SQLite, backed up                             │
+│    snapshots/  generated JSON (not backed up)               │
 └─────────────────────────────────────────────────────────────┘
         │ public 443: app only, Caddy + auth
         ▼
@@ -162,7 +178,8 @@ The second rule is the dead-man switch that was missing when `dockerhost2` could
 
 ## Monitor naming
 
-Kuma has no tags on `/metrics`, so the monitor name is the join key for the future UI. Keep it stable and documented:
+Kuma exposes tags as labels on `/metrics`, but the monitor name is the stable
+join key for the rack UI. Keep it stable and documented:
 
 ```text
 host/<host>
@@ -278,7 +295,7 @@ Trivy scans the **running digests** from the observed inventory, so no per-host 
 
 ## Operations and security
 
-- Back up Kuma's SQLite database consistently (`sqlite3 ... ".backup"` or a brief stop) plus uploads and the snapshots volume; add the appliance data directory to the backup catalog.
+- Back up Kuma's SQLite database consistently (`sqlite3 ... ".backup"` or a brief stop). Uploads, screenshots, and regenerated JSON snapshots are not part of the backup.
 - Pin Kuma to 2.x and a digest; pin the WireGuard sidecar image too.
 - Ensure NTP on the gateway and `restic1`; age calculations depend on it.
 - Enable a Kuma API key for `/metrics`; never put admin credentials in a scrape config.
@@ -310,11 +327,14 @@ Trivy scans the **running digests** from the observed inventory, so no per-host 
 - [x] Add an `add_monitoring` role (or equivalent) that owns `/opt/monitoring`, the Compose project, the data directory, and the `.env` file.
 - [x] Add the WireGuard sidecar or a host-level peer. Use a dedicated peer, split tunnel, and a toggle/revoke procedure.
 - [x] Run Kuma pinned to 2.x, with a persistent `/app/data` volume, loopback-only port, and healthcheck.
-- [ ] Add the app image delivery path (registry pull or Ansible load) and the Caddy route for the app only.
+- [ ] Add the app image delivery path (registry pull or Ansible load).
+- [x] Configure the Caddy route `status.co3d.eu` → `127.0.0.1:3002` and reserve
+      the name from website publishing. The app service is still pending, so the
+      route returns 502 until the listener exists.
 - [ ] Add the snapshots volume and decide whether the app or a tiny static service serves it.
 - [ ] Configure one notification channel and send a test alert.
 - [ ] Add an external dead-man heartbeat.
-- [x] Back up the Kuma database and snapshots; add them to the backup catalog. Snapshot staging, restic client, admin scripts, timer, and a verified restore are live; the restic1 retention run is still pending.
+- [x] Back up the Kuma database; uploads/screenshots and regenerated JSON snapshots are excluded. Snapshot staging, restic client, admin scripts, timer, and a verified restore are live; the restic1 retention run is still pending.
 - [ ] Document the monitor list and the click-ops reality.
 - [ ] Test: gateway reboot, VPN down, and home/hypervisor outage. Alerts must still leave the appliance.
 
@@ -345,10 +365,20 @@ Trivy scans the **running digests** from the observed inventory, so no per-host 
 
 ### Phase 5 - Inventory
 
-- [ ] Add an Ansible export for declared inventory; whitelist fields and keep secrets out.
+- [x] Define the `inventory.declared.json` contract and the export plan; see
+      [`context/monitoring/contracts/`](monitoring/contracts/README.md) and
+      [`context/llm/monitoring-inventory-export.md`](llm/monitoring-inventory-export.md).
+- [x] Generate the declared inventory during `add_monitoring` from the existing
+      inventory, group membership, role defaults, host overrides, and DNS
+      records; no separate declaration map.
+- [x] Publish `inventory.declared.json` into the app snapshot directory.
+      It is regenerated on every deployment and deliberately not backed up or
+      restored.
+- [x] Generate the same declaration on every monitoring host; no app-host gate.
+- [x] Derive unmanaged hosts from the DNS records instead of a separate list.
+- [ ] Add full JSON Schema validation and an example-based test to CI.
 - [ ] Add the host collector for observed state: OS, kernel, containers and digests, ports, units, security updates, reboot flag.
-- [ ] Publish `inventory.declared.json` and `inventory.observed.json`.
-- [ ] Mark unmanaged hosts explicitly instead of omitting them.
+- [ ] Publish `inventory.observed.json`.
 - [ ] Reconcile the declared/observed split for backup timers and document it.
 
 ### Phase 6 - Security and CVE
@@ -368,43 +398,78 @@ Trivy scans the **running digests** from the observed inventory, so no per-host 
 
 ### Phase 8 - App integration
 
-- [ ] Confirm that the app consumes only Kuma `/metrics` and the JSON contracts on localhost.
-- [ ] Keep the app out of the monitoring data path: Kuma and the collectors must work without it.
+- [x] Implement the app auth foundation under `context/monitoring`: magic link,
+      allowlist, registration approval, admin users/sessions, logout, tests.
+      Design: [`context/monitoring/docs/authorization.md`](monitoring/docs/authorization.md).
+- [x] Make the app the `status.co3d.eu` rack view: rack units from declared
+      inventory, blinkenlights from Kuma `/metrics`.
+- [x] Keep the app out of the monitoring data path: it only reads the JSON
+      contracts and Kuma metrics, and never writes Kuma state.
+- [x] Remove the CLI; allowlist and session management are in the admin web UI.
+- [x] Remove Kuma uploads/screenshots from backups and stop restoring
+      regenerated snapshot JSON.
+- [x] Document that app secrets belong in the host `vault.yml` and add the
+      placeholder vault keys.
+- [x] Store identity and sessions in a separate `app.db` with SQLite via a
+      pure-Go driver; document that it is not a monitoring data store.
+- [x] Add the Go toolchain to the dev container and verify it in
+      `tests/verify-devcontainer.ps1`.
+- [x] Choose the public hostname `status.co3d.eu`; add the Caddy route to
+      `127.0.0.1:3002` and reserve the name from website publishing.
+- [x] Generate the declared inventory identically on every monitoring host and
+      include it in the snapshot; no per-host declaration difference.
+- [ ] Decide the SMTP relay. It must be reachable without the VPN, otherwise a
+      tunnel outage also locks people out.
+- [ ] Build and pin the app image, and add the `app` service to
+      `/opt/monitoring/docker-compose.yml` on loopback.
+- [ ] Render `app.env` from the host vault
+      (`add_monitoring_app_smtp_url`, `add_monitoring_app_kuma_api_key`) during
+      deployment; never commit those values.
+- [ ] Add `/opt/monitoring/data/app/app.db` to `monitoring-snapshot` with
+      SQLite's online backup API and verify a restore.
+- [x] Add the Kuma `/metrics` reader and map `host/<id>` and
+      `host/<id>/<service>` monitors to rack lights.
+- [x] Confirm that the app consumes only Kuma `/metrics` and the JSON contracts on localhost.
 - [ ] Keep Kuma admin private; the app is the only public surface.
-- [ ] Verify that the app can be rebuilt or upgraded without restarting Kuma or losing sessions.
+- [ ] Verify that the app can be rebuilt or upgraded without restarting Kuma or
+      losing sessions. The auth test covers the session half; the deploy test is
+      still missing.
 
 ## Open decisions
 
 | Decision | Recommendation |
 | --- | --- |
-| Appliance host | The gateway, chosen for hypervisor independence; keep the stack portable |
-| Appliance VPN | Dedicated sidecar for portability; host-level peer if you prefer simpler networking |
-| Kuma host | Inside the appliance; loopback/VPN-only |
 | Notification channel | ntfy for simplicity; Telegram or email if already watched |
-| JSON-only first vs Prometheus now | JSON-only first; add Prometheus when history is needed |
-| Inventory collection | Declared via Ansible, observed via host push |
 | CVE policy | Fixed-only by default; critical + public/VPN escalates; allowlist with expiry |
 | Internal reachability | Push-first from hosts; active probes only with a narrow firewall allowlist |
-| App image delivery | Registry pull, or Ansible-loaded image; not the rootless website publish key |
-| Kuma status page | Internal admin; public only as a redacted subset |
 | Artifact retention | Define a limit for JSON and SBOMs before enabling Trivy |
+
+- **Split tunnel is mandatory for alerting.** If all traffic goes through the VPN, a tunnel failure also silences notifications.
+- **The backup check depends on `restic1`.** The "check missing" rule must alert when the checker itself dies.
+
+
+> - `upload/`, `screenshots/`,
+Why is there upload and screenshots?
+
+> 3. Run `add-restic-client.yml -Limit gateway1` to install restic and the timer.
+TODO / check
+
+- README.md
+> Rack and monitor naming
+TODO: read
 
 ## Risks
 
 - **Kuma has no CRUD API.** Monitor configuration is click-ops. Mitigate with a documented monitor list and a backed-up data volume.
-- **The gateway is a single appliance.** The external dead-man is mandatory; a provider outage removes both monitoring and the public edge.
-- **Kuma SQLite backup consistency.** Use `.backup` or a brief stop; do not copy a live database blindly.
-- **The appliance has a route into the private network.** Dedicated peer, split tunnel, internal firewall allowlist, read-only credentials, documented revoke. Prefer push-first to avoid broad LAN access.
-- **The WireGuard sidecar is privileged.** It needs `NET_ADMIN` and `/dev/net/tun`; keep it minimal, pinned, and separate from the app.
-- **Split tunnel is mandatory for alerting.** If all traffic goes through the VPN, a tunnel failure also silences notifications.
-- **The website runtime cannot host the sidecar.** Use a dedicated rootful Compose role for the appliance; keep `add_website` for public websites.
-- **The backup check depends on `restic1`.** The "check missing" rule must alert when the checker itself dies.
+- **Kuma SQLite backup consistency.** The snapshot script uses SQLite's online
+  backup API; do not copy a live database directly.
 - **CVE noise.** Without fixed-only, severity, exposure, first-seen, and an allowlist, the alerts will be ignored.
 - **Inventory export can leak secrets.** Whitelist fields; never export vault values or credential-bearing URLs.
-- **Floating tags hide identity.** Record digests; compare upstream digests for update availability.
 - **Time drift breaks age math.** Ensure NTP.
 - **Gateway disk.** SBOMs and JSON history need retention.
-- **Kuma v3 is beta.** Stay on 2.x until the migration is stable.
+- **The pure-Go SQLite driver pulls a sizeable module tree.** Pin `go.mod` and
+  `go.sum`, run `go mod verify` in the image build, and rebuild on Go security
+  releases. Keep the identity schema tiny.
 
 ## Suggested commits
 
@@ -415,4 +480,5 @@ feat(monitoring): add availability probes
 feat(restic): push backup freshness from restic1
 feat(monitoring): export declared and observed inventory
 feat(monitoring): scan running images with trivy
+feat(monitoring): add app auth foundation
 ```

@@ -14,7 +14,9 @@
   dns only for road-warrior clients?
 
 # long-term docker image update strategy?
-
+- go
+    .devcontainer/Dockerfile: ARG GO_VERSION=1.27.5
+    context/monitoring/Dockerfile: ARG GO_VERSION=1.27.5
 
 # guides/FAQ
 new help page with common issues to search for 

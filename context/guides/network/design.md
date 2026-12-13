@@ -262,7 +262,7 @@ What this proves:
 | Public name | Upstream | Notes |
 | --- | --- | --- |
 | `co3d.eu` | website container or `gw1` → LAN service | Static site today |
-| `status.co3d.eu` | status container or `gw1` → LAN service | Optional; see open decisions |
+| `status.co3d.eu` | `127.0.0.1:3002` on `gateway1` | Monitoring app; Caddy route configured, app service pending |
 | `vpn.co3d.eu` | `127.0.0.1:51821` | wg-easy loopback UI; consider VPN-only or SSO |
 
 Only names with an explicit Caddy route are public. Everything else is reached
