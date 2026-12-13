@@ -80,6 +80,7 @@ function Invoke-VaultEdit([string]$VaultPath) {
     try {
         $env:ANSIBLE_LOCAL_TEMP = $vaultTempDirectory
         $env:TMPDIR = $vaultTempDirectory
+        $env:EDITOR = 'nano'
         & ansible-vault edit $resolvedVaultPath --vault-password-file $vaultPasswordScript
         if ($LASTEXITCODE -ne 0) {
             throw "ansible-vault edit failed with exit code $LASTEXITCODE"
