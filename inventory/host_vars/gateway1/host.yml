@@ -25,3 +25,6 @@ add_website_backup_pull_host: "{{ dns_name }}"
 # Preserve the CI publish key across playbook runs. Rotate it deliberately.
 add_website_publish_key_rotate: false
 
+# vault.yml:
+# add_vpn_client_config: |
+#   SECRET_VALUE_HERE
