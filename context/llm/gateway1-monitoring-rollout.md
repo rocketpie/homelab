@@ -48,7 +48,7 @@ The retention entry for `gateway1/monitoring` is present in the restic1 host
 vars. Apply the user and retention changes without a full rebuild:
 
 ```bash
-pwsh run.ps1 add-rest-server.yml -Limit restic1 -Tags restic_repo
+pwsh run.ps1 add-rest-server.yml -Limit restic1 -Tags restic_users
 ```
 
 That path skips the apt/build tasks when restic is already installed, reconciles

@@ -127,11 +127,26 @@
   when: add_restic_retention_password_ready_repositories | length == 0
   changed_when: false
 
+- name: Check whether restic retention package is already installed
+  ansible.builtin.command:
+    argv:
+      - dpkg-query
+      - -W
+      - -f=${Status}
+      - restic
+  register: add_restic_retention_package_status
+  changed_when: false
+  failed_when: false
+
 - name: Install restic retention package
   ansible.builtin.apt:
     name: "{{ add_restic_retention_packages }}"
     state: present
     update_cache: true
+  when: >-
+    add_restic_retention_package_status.rc != 0
+    or
+    'install ok installed' not in add_restic_retention_package_status.stdout
 
 - name: Check whether restic retention service user exists
   ansible.builtin.command:
@@ -275,7 +290,7 @@
     group: root
     mode: "0644"
   notify:
-    - Reload systemd
+    - Reload systemd for restic retention
     - Restart restic retention timer
 
 - name: Install restic retention timer unit
@@ -286,7 +301,7 @@
     group: root
     mode: "0644"
   notify:
-    - Reload systemd
+    - Reload systemd for restic retention
     - Restart restic retention timer
 
 - name: Flush handlers before enabling restic retention timer

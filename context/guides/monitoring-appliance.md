@@ -117,8 +117,8 @@ enabled until those placeholders are replaced and the repository is initialized.
 First-time setup:
 
 1. Replace the placeholder credentials in the gateway1 and restic1 vaults.
-2. Run `add-rest-server.yml -Limit restic1 -Tags restic_users` to add only
-   the new rest-server user without rebuilding rest-server.
+2. Run `add-rest-server.yml -Limit restic1 -Tags restic_users` to 
+update rest-server user and retention config without rebuilding rest-server.
 3. Run `add-restic-client.yml -Limit gateway1` to install restic and the timer.
 4. Initialize the repository once from gateway1:
 

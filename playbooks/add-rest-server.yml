@@ -25,6 +25,9 @@
   roles:
     - role: add_restic_server
     - role: add_restic_retention
+      tags:
+        - restic_retention
+        - restic_users
     - role: add_rclone
     - role: add_admin_scripts
       vars:

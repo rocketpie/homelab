@@ -3,6 +3,7 @@
 - wire the `tests/verify-*.ps1` checks into the build/CI path; `build.ps1` currently only runs ansible lint and syntax checks.
 - `tests/verify-public-gateway-config.ps1` is manual and intentionally fails while example placeholders are present, so give it an explicit opt-in/skip flag before it runs unattended.
 - warn on duplicate cross-host route hostnames; keep the per-host uniqueness assert in `add_caddy`.
+- warn when vault files do not contain all required host template items (yaml schema?)
 
 # VPN
 - Restart the WireGuard client service (`wg-quick@co3d`) daily at 05:00 on every host managed by `add_vpn_client`, via a systemd timer in the role. The periodic restart should help mitigate required client restarts on VPN gateway update.
