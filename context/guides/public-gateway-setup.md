@@ -21,6 +21,7 @@ SSH. It deliberately does **not** use:
 | `add_caddy` | Caddy on 80/443 with host networking, generated `Caddyfile` |
 | `add_website` | rootless website runtime, publish/backup keys, manifest-driven deploy agent |
 | `add_vpn_gateway` | wg-easy only |
+| `add_monitoring` | rootful Uptime Kuma base, loopback-only |
 
 A host may run Caddy, public websites, and wg-easy together. Nothing in the
 roles assumes the `vpn_gateway` and `website` groups are disjoint.
@@ -28,12 +29,13 @@ roles assumes the `vpn_gateway` and `website` groups are disjoint.
 ## Architecture
 
 ```text
-gateway (groups: vpn_gateway, website)
+gateway (groups: vpn_gateway, website, monitoring)
   /opt/caddy/
     docker-compose.yml          Caddy on host networking
     Caddyfile                   static routes plus website imports
     websites/                  generated per-website Caddy snippets
   /opt/vpn-gateway/             wg-easy only
+  /opt/monitoring/              Uptime Kuma only, admin UI on 127.0.0.1:3001
   /srv/websites/               root-owned
     incoming/<name>/            publish bundle staging
       website.json
@@ -160,9 +162,10 @@ grep -qxF "$KEY" /root/.ssh/authorized_keys || printf '%s\n' "$KEY" >> /root/.ss
 ## Inventory and Host Vars
 
 A host in `website` gets `add_website`; a host in `vpn_gateway`
-gets `add_vpn_gateway`. The website role installs the rootless runtime, the
-publish/backup accounts, and the deploy agent. It does not need a list of
-websites.
+gets `add_vpn_gateway`; a host in `monitoring` gets `add_monitoring`. The
+website role installs the rootless runtime, the publish/backup accounts, and the
+deploy agent. It does not need a list of websites. `add_monitoring` is
+loopback-only and needs no Caddy route.
 
 Host vars contain **static policy**, not a per-website catalog:
 
@@ -277,6 +280,9 @@ Omit `-Limit` to run every public host.
 sudo docker compose -f /opt/caddy/docker-compose.yml ps
 sudo docker compose -f /opt/caddy/docker-compose.yml logs --tail=100 caddy
 
+sudo docker compose -f /opt/monitoring/docker-compose.yml ps
+sudo curl -fsS http://127.0.0.1:3001/ >/dev/null && echo kuma-ok
+
 sudo -u websites \
   env XDG_RUNTIME_DIR=/run/user/$(id -u websites) \
   DOCKER_HOST=unix:///run/user/$(id -u websites)/docker.sock \
@@ -367,6 +373,7 @@ Caddy and wg-easy images are pinned:
 ```bash
 cd /opt/caddy && sudo docker compose pull && sudo docker compose up -d
 cd /opt/vpn-gateway && sudo docker compose pull && sudo docker compose up -d
+cd /opt/monitoring && sudo docker compose pull && sudo docker compose up -d
 ```
 
 Keep the wg-easy major version pinned (`15.x`) to avoid a breaking upgrade.

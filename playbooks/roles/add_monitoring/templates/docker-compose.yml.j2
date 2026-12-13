@@ -1,0 +1,16 @@
+name: monitoring
+
+services:
+  kuma:
+    image: {{ add_monitoring_kuma_image }}
+    container_name: {{ add_monitoring_kuma_container_name }}
+    restart: unless-stopped
+    env_file:
+      - .env
+    # The image declares its own healthcheck (extra/healthcheck).
+    ports:
+      - "{{ add_monitoring_kuma_listen_host }}:{{ add_monitoring_kuma_listen_port }}:{{ add_monitoring_kuma_listen_port }}"
+    volumes:
+      - {{ add_monitoring_kuma_data_dir }}:/app/data
+    security_opt:
+      - no-new-privileges:true

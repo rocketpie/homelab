@@ -1,0 +1,414 @@
+# TODO: Monitoring infrastructure
+
+Status: **draft**
+
+## Current implementation
+
+`add_monitoring` is wired into `gateway1` through the `monitoring` inventory
+group and `playbooks/add-public-gateway.yml`. It deploys digest-pinned Uptime
+Kuma 2.x at `/opt/monitoring`, loopback-only, with persistent SQLite data. See
+[`context/guides/monitoring-appliance.md`](guides/monitoring-appliance.md).
+
+## Goal
+
+Build a monitoring layer that answers three questions:
+
+1. **Is it reachable and running?** Hosts, services, DNS, VPN, public endpoints.
+2. **Is it actually working?** Backup freshness, retention, rclone sync, certificate expiry, update drift.
+3. **Is it safe?** Actionable CVEs and pending security updates, with enough context to know which component and exposure they affect.
+
+The layer also produces stable JSON contracts for a future inventory/CVE UI. That UI is a consumer of this plan, not part of it.
+
+Triggers:
+
+- backups were stale because `dockerhost2` could not reach `restic1`
+- Immich was running behind the current release
+- nginx CVEs with no clear answer to "which components use nginx?"
+
+Non-goals:
+
+- the rack/status app, its auth, and its deployment
+- automatic remediation
+- full SIEM or log aggregation
+- replacing Proxmox or Docker-native health checks
+
+## Model: declared vs observed
+
+The repository is a build specification and a statement of readiness. It is not a live-state assertion. Keep the two planes separate:
+
+| Plane | Source | Question answered |
+| --- | --- | --- |
+| Declared inventory | `inventory/`, role defaults, playbooks | What exists, what it is capable of, what exposure and pins are intended? |
+| Observed state | Collectors, probes, pushes | What is running, armed, reachable, fresh, or vulnerable right now? |
+
+`dockerhost2/host.yml` declares `backup_schedule_enabled: false` while the production timers are active. That is **not drift**. The repo describes readiness; production is operating. Backup monitoring must use the observed snapshot age, not the repo flag.
+
+Reserve "drift" for explicit assertions only:
+
+- a pinned digest differs from the running digest
+- a declared port is not listening
+- a declared certificate SAN is missing
+- a declared timer is expected to be armed and is not
+
+Everything else is a side-by-side view, not an error.
+
+## Topology
+
+```text
+public gateway (independent of the hypervisor)
+┌─────────────────────────────────────────────────────────────┐
+│ monitoring appliance: one Docker Compose project            │
+│                                                             │
+│  wireguard sidecar (dedicated peer, toggleable)             │
+│      │  split tunnel: internal subnets only                 │
+│      ├── Uptime Kuma  ──> notifications via host internet   │
+│      ├── app (public UI + auth)                             │
+│      └── snapshots (JSON volume or static server)           │
+│                                                             │
+│  data/                                                      │
+│    kuma/       SQLite + uploads, backed up                  │
+│    snapshots/  inventory, backups, security JSON            │
+└─────────────────────────────────────────────────────────────┘
+        │ public 443: app only, Caddy + auth
+        ▼
+   users / phones
+
+external dead-man <── appliance heartbeat
+```
+
+The gateway is the chosen host because it survives home, Proxmox, and hypervisor outages. The appliance is a normal rootful Compose project, not the unprivileged `add_website` runtime, because it needs a VPN sidecar and persistent admin state.
+
+If the appliance carries its own VPN peer, the whole stack is portable: it can move to another always-on host without re-architecting internal reachability.
+
+## Hosting: gateway appliance
+
+Use one Compose project on the gateway rather than a single all-in-one image. Kuma, the app, the snapshots, and the VPN sidecar have different runtimes, upgrade cadence, health checks, and secrets; a supervisor image would make all of that worse.
+
+| Service | Role | Exposure |
+| --- | --- | --- |
+| `wireguard` | Dedicated appliance peer; split tunnel to internal subnets; toggle/revoke like any peer | no public ports; VPN peer |
+| `kuma` | Probes, push heartbeats, notifications, SQLite | loopback/VPN only |
+| `app` | Inventory/CVE UI, auth, `/api/state`; reads Kuma on `127.0.0.1` | public 443 via Caddy |
+| `snapshots` | Optional static JSON server, or the app serves the volume | internal only |
+| backup job | Consistent Kuma DB backup plus snapshots | outbound to `restic1` |
+
+Design rules:
+
+- With the sidecar, Kuma, the app, and the snapshot server share its network namespace. The app reads Kuma at `127.0.0.1:3001`; no CORS, no extra proxy. With a host-level peer, publish both on loopback and keep the same exposure rules.
+- Publish only loopback ports. Caddy on the host fronts the app; Kuma is never routed publicly.
+- The app is the only public surface and keeps its own magic-link auth. Kuma's admin UI stays loopback/VPN-only.
+- Use a **dedicated** peer per appliance, not a shared road-warrior profile. It can be disabled or revoked independently.
+- Use `AllowedIPs` for internal subnets only. Keep the default route on the host so notifications still leave when the tunnel is down.
+- The appliance is rootful Docker and the sidecar needs `NET_ADMIN` and `/dev/net/tun`. That is acceptable for a dedicated monitoring stack; it is not acceptable inside the website runtime.
+- App image delivery is registry-pull or an Ansible-loaded image, not the rootless `add_website` publish key.
+- One data directory, one backup unit, one Caddy route. The stack should be movable to another host with the same compose file and peer config.
+
+## Uptime Kuma as the base
+
+Kuma is the probe, heartbeat, notification, and optional status-page layer. Its API constraints shape the plan:
+
+- **No official REST API for monitor CRUD.** Creating, editing, pausing, and deleting monitors happens over the internal Socket.IO interface. Community wrappers for the 2.x line are small and not a stable contract.
+- **Supported write path:** `GET|POST /api/push/<pushToken>` with `status=up|down`, `msg`, and `ping`.
+- **Supported read path:** `GET /metrics`, authenticated with an API key. The key is scoped to this endpoint only. Adding the first API key permanently disables basic-auth fallback for it.
+- **Public status-page JSON:** `/api/status-page/<slug>` and its heartbeat/incident endpoints. It only contains monitors you deliberately published.
+- **Badge endpoints:** read-only SVG.
+- Pin the **2.x** line and a digest. The v3 migration is still beta.
+- Monitor objects are click-ops. Document the monitor list in `context/` and back up Kuma's data volume; otherwise the configuration is not reproducible.
+
+Use `/metrics` for the future UI, not the public status-page JSON, unless the UI is deliberately public and redacted.
+
+## Components
+
+| Component | Where | Responsibility |
+| --- | --- | --- |
+| Uptime Kuma | gateway appliance | Probes, push heartbeats, notifications, optional status page |
+| WireGuard sidecar | gateway appliance | Dedicated, toggleable peer; split tunnel to internal subnets |
+| App | gateway appliance | Public inventory/CVE UI and `/api/state`; reads Kuma locally |
+| Inventory export | Ansible/CI | Declared hosts, roles, services, exposure, pinned versions |
+| Host collector | each managed host, systemd timer | Observed OS/kernel, containers and digests, ports, units, security updates, heartbeat |
+| Backup checker | `restic1` | Snapshot age, size, and count per repo; retention and rclone status |
+| Trivy scanner | gateway appliance (scheduled) | Scan running image digests and host rootfs; CVE summary plus SBOM artifacts |
+| JSON publisher | gateway appliance | Read-only JSON for the app; volume or tiny static server |
+| External heartbeat | outside | Detect that the appliance or gateway itself died |
+
+## Check catalog
+
+| Check | Produced by | Suggested threshold |
+| --- | --- | --- |
+| Host reachable | Kuma ICMP/TCP | 3 failures / 3 min |
+| Service reachable | Kuma HTTP/TCP | 2 failures / 2 min |
+| DNS canary | Kuma or script | 3 failures / 5 min, through FritzBox and each Unbound |
+| TLS expiry | Kuma HTTPS check or collector | 21 days warning, 7 days critical |
+| Host heartbeat | Host collector | missing > 10 min |
+| Backup snapshot age | `restic1` | 26h warning, 36h critical |
+| Backup check missing | `restic1` | no check > 6h |
+| Retention run missing | `restic1` | > 26h |
+| Rclone sync missing | `restic1` | > 2x configured interval |
+| Inventory stale | Host collector / exporter | > 48h |
+| Actionable CVE | Trivy | critical + fixed + public/VPN exposure immediate; new high daily |
+| Security updates pending | Host collector | > 0 for 7 days |
+| Reboot required | Host collector | > 7 days |
+| Disk usage | Host collector | 80% warning, 90% critical |
+
+Run **two** backup rules:
+
+- **Snapshot stale:** the latest snapshot is older than the SLO.
+- **Check missing:** the backup checker has not reported recently.
+
+The second rule is the dead-man switch that was missing when `dockerhost2` could not reach `restic1`.
+
+## Monitor naming
+
+Kuma has no tags on `/metrics`, so the monitor name is the join key for the future UI. Keep it stable and documented:
+
+```text
+host/<host>
+host/<host>/<service>
+dns/<resolver>
+tls/<host>/<name>
+backup/run/<repo>
+backup/fresh/<repo>
+backup/retention
+backup/rclone
+inventory/export
+inventory/<host>
+security/trivy
+security/cve
+```
+
+Renaming a monitor means updating the UI mapping in the same change. A paired check can warn when a mapped monitor disappears from `/metrics`.
+
+## Data contracts
+
+Keep these boring and versioned. No secrets, no credential-bearing repository URLs, no unnecessary IPs.
+
+```json
+// inventory.declared.json
+{
+  "schemaVersion": 1,
+  "generatedAt": "...",
+  "commit": "...",
+  "hosts": [
+    {
+      "id": "dockerhost2",
+      "role": "docker",
+      "exposure": "vpn",
+      "services": ["immich", "paperless"],
+      "declaredImages": { "immich-server": "v3" }
+    }
+  ]
+}
+```
+
+```json
+// inventory.observed.json
+{
+  "schemaVersion": 1,
+  "host": "dockerhost2",
+  "collectedAt": "...",
+  "containers": [
+    { "name": "immich-server", "image": "...", "tag": "v3", "digest": "sha256:..." }
+  ],
+  "ports": [{ "port": 2283, "proto": "tcp", "process": "docker-proxy" }],
+  "securityUpdates": 3,
+  "rebootRequired": false
+}
+```
+
+```json
+// backups.json
+{
+  "schemaVersion": 1,
+  "checkedAt": "...",
+  "repos": [
+    {
+      "repo": "dockerhost2/immich",
+      "lastSnapshot": "...",
+      "ageSeconds": 5400,
+      "snapshotCount": 42,
+      "sizeBytes": 123456789,
+      "checkStatus": "ok"
+    }
+  ]
+}
+```
+
+```json
+// security.json
+{
+  "schemaVersion": 1,
+  "scannedAt": "...",
+  "findings": [
+    {
+      "cve": "CVE-...",
+      "severity": "HIGH",
+      "package": "nginx",
+      "installed": "1.24.0",
+      "fixed": "1.26.0",
+      "component": "immich-server",
+      "exposure": "vpn",
+      "firstSeen": "..."
+    }
+  ]
+}
+```
+
+Trivy scans the **running digests** from the observed inventory, so no per-host agent is needed and floating tags still have identity. Full SBOMs stay as artifacts; `security.json` carries only actionable findings.
+
+## Transport and network
+
+- **Kuma push** for host-local and job facts. One token per monitor. Set the heartbeat interval above the job cadence and use retries to avoid flapping.
+- **JSON snapshots** live on the appliance volume and are served read-only. The app reads them locally; external consumers need a deliberate route.
+- **Optional Prometheus** later: scrape Kuma `/metrics` and receive collector metrics through Pushgateway. Keep Kuma as the alert path; do not add Alertmanager until grouping or dedupe is actually needed.
+- **Internal reachability:** the appliance has one dedicated, toggleable VPN peer. Prefer push-first from internal hosts, which keeps the gateway from initiating broad LAN access. If Kuma probes actively, restrict the peer to the required subnets and ports with an internal firewall allowlist.
+- **Split tunnel:** `AllowedIPs` covers only internal subnets. The default route stays on the host so Kuma can still send notifications if the tunnel is down.
+- **Exposure:** only the app is public, via Caddy with auth. Kuma stays loopback/VPN-only.
+- Do not put kernel WireGuard inside the `add_website` runtime. The appliance is a dedicated rootful Compose stack; it is not the website runtime.
+
+## Alerting and dead-man
+
+- One primary notification channel: ntfy, Telegram, or email.
+- Include the outcome and last successful timestamp in the message.
+- Use Kuma maintenance windows for planned work.
+- Keep one alert path. If CVE volume later demands grouping, dedupe, or inhibition, add Prometheus/Alertmanager then; do not run both from day one.
+- **External dead-man:** Kuma (or an outside cron) pings an external service. If Kuma or the appliance dies, the alert comes from outside.
+
+## Operations and security
+
+- Back up Kuma's SQLite database consistently (`sqlite3 ... ".backup"` or a brief stop) plus uploads and the snapshots volume; add the appliance data directory to the backup catalog.
+- Pin Kuma to 2.x and a digest; pin the WireGuard sidecar image too.
+- Ensure NTP on the gateway and `restic1`; age calculations depend on it.
+- Enable a Kuma API key for `/metrics`; never put admin credentials in a scrape config.
+- Keep Kuma admin loopback/VPN-only. The app is the only public surface and handles auth.
+- Store push tokens, the API key, app auth secrets, and the WireGuard key in root-managed files with restrictive modes.
+- Treat the appliance as a public host with a route into the private network: dedicated peer, narrow firewall allowlist, read-only credentials, and a documented revoke procedure.
+- Retain JSON and SBOM artifacts long enough to compare scans and show history; define a retention limit so the gateway disk does not fill up.
+
+## Existing gaps to resolve
+
+- **DNS-only hosts:** `inventory/group_vars/all/dns.yml` references addresses that are not in `inventory/hosts.yml` (for example `dockerhost1`, `backup2`, and the `james`/`grafana` host). Add them to the inventory as managed or explicitly unmanaged, and probe them either way. This is the blind spot that makes "which components use nginx?" hard to answer.
+- **Existing observability:** `grafana.lan` and an InfluxDB restic repo suggest a host outside this repo. Determine whether it is usable before deploying a duplicate stack, and bring it into the inventory.
+- **Reusable host facts:** `host-status` and `/var/lib/homelab/deploy-history.yml` already provide systemd and deployment context. The host collector should reuse them rather than invent a parallel model.
+- **Restic server metrics:** `add_restic_server_prometheus` exists but is disabled. Consider enabling it only when Prometheus is added.
+- **Backup operating state:** document that production timers are active even though the repo declares them disabled. The observed backup check is the authority for freshness.
+
+## Phases
+
+### Phase 0 - Decisions and contracts
+
+- [ ] Confirm the appliance host, notification channel, and whether Prometheus is in or out for the first cut.
+- [ ] Freeze the monitor naming convention and publish it in `context/`.
+- [ ] Define the JSON schemas for declared inventory, observed inventory, backups, and security.
+- [ ] Define the CVE relevance policy: severity floor, fixed-only, exposure weighting, allowlist with expiry.
+
+### Phase 1 - Gateway appliance and Kuma base
+
+- [ ] Choose the gateway and confirm CPU, memory, disk, and provider uptime are adequate.
+- [x] Add an `add_monitoring` role (or equivalent) that owns `/opt/monitoring`, the Compose project, the data directory, and the `.env` file.
+- [ ] Add the WireGuard sidecar or a host-level peer. Use a dedicated peer, split tunnel, and a toggle/revoke procedure.
+- [x] Run Kuma pinned to 2.x, with a persistent `/app/data` volume, loopback-only port, and healthcheck.
+- [ ] Add the app image delivery path (registry pull or Ansible load) and the Caddy route for the app only.
+- [ ] Add the snapshots volume and decide whether the app or a tiny static service serves it.
+- [ ] Configure one notification channel and send a test alert.
+- [ ] Add an external dead-man heartbeat.
+- [ ] Back up the Kuma database and snapshots; add them to the backup catalog.
+- [ ] Document the monitor list and the click-ops reality.
+- [ ] Test: gateway reboot, VPN down, and home/hypervisor outage. Alerts must still leave the appliance.
+
+### Phase 2 - Availability
+
+- [ ] Add host reachability checks for every managed host.
+- [ ] Add service checks for Paperless, Immich, Grafana, Caddy public sites, the VPN UI, the rest-server, and both Unbound resolvers.
+- [ ] Add DNS canaries through the FritzBox and each Unbound resolver.
+- [ ] Add TLS expiry checks for public and internal names.
+- [ ] Add the DNS-only/unmanaged hosts as probes.
+
+### Phase 3 - Job heartbeats
+
+- [ ] Install a host collector heartbeat on each managed host.
+- [ ] Add the backup check heartbeat from `restic1`.
+- [ ] Add retention and rclone heartbeats from `restic1`.
+- [ ] Add inventory export and Trivy scan heartbeats.
+- [ ] Confirm that a missing heartbeat alerts, not just a pushed `down`.
+
+### Phase 4 - Backup freshness
+
+- [ ] On `restic1`, run `restic snapshots --json` for every configured repo on a timer.
+- [ ] Push `backup/run/<repo>` on every check and `backup/fresh/<repo>` based on the age threshold.
+- [ ] Publish `backups.json` with age, count, size, and check status.
+- [ ] Add the two-rule alert policy: stale snapshot and missing check.
+- [ ] Verify that no repository password leaves `restic1`.
+
+### Phase 5 - Inventory
+
+- [ ] Add an Ansible export for declared inventory; whitelist fields and keep secrets out.
+- [ ] Add the host collector for observed state: OS, kernel, containers and digests, ports, units, security updates, reboot flag.
+- [ ] Publish `inventory.declared.json` and `inventory.observed.json`.
+- [ ] Mark unmanaged hosts explicitly instead of omitting them.
+- [ ] Reconcile the declared/observed split for backup timers and document it.
+
+### Phase 6 - Security and CVE
+
+- [ ] Run Trivy centrally against the running image digests from the observed inventory.
+- [ ] Scan the host rootfs where practical, or use pending security updates as the host-package signal.
+- [ ] Publish `security.json` with first-seen timestamps and fixed versions.
+- [ ] Add the relevance policy and allowlist.
+- [ ] Add SBOM retention and a query path for "which components use nginx?"
+
+### Phase 7 - Optional history
+
+- [ ] Add Prometheus only if trends, history, or grouping are needed.
+- [ ] Scrape Kuma `/metrics` and receive collector metrics through Pushgateway.
+- [ ] Keep Kuma as the alert path until Alertmanager is justified.
+- [ ] Add Grafana only as a read layer; do not duplicate probes.
+
+### Phase 8 - App integration
+
+- [ ] Confirm that the app consumes only Kuma `/metrics` and the JSON contracts on localhost.
+- [ ] Keep the app out of the monitoring data path: Kuma and the collectors must work without it.
+- [ ] Keep Kuma admin private; the app is the only public surface.
+- [ ] Verify that the app can be rebuilt or upgraded without restarting Kuma or losing sessions.
+
+## Open decisions
+
+| Decision | Recommendation |
+| --- | --- |
+| Appliance host | The gateway, chosen for hypervisor independence; keep the stack portable |
+| Appliance VPN | Dedicated sidecar for portability; host-level peer if you prefer simpler networking |
+| Kuma host | Inside the appliance; loopback/VPN-only |
+| Notification channel | ntfy for simplicity; Telegram or email if already watched |
+| JSON-only first vs Prometheus now | JSON-only first; add Prometheus when history is needed |
+| Inventory collection | Declared via Ansible, observed via host push |
+| CVE policy | Fixed-only by default; critical + public/VPN escalates; allowlist with expiry |
+| Internal reachability | Push-first from hosts; active probes only with a narrow firewall allowlist |
+| App image delivery | Registry pull, or Ansible-loaded image; not the rootless website publish key |
+| Kuma status page | Internal admin; public only as a redacted subset |
+| Artifact retention | Define a limit for JSON and SBOMs before enabling Trivy |
+
+## Risks
+
+- **Kuma has no CRUD API.** Monitor configuration is click-ops. Mitigate with a documented monitor list and a backed-up data volume.
+- **The gateway is a single appliance.** The external dead-man is mandatory; a provider outage removes both monitoring and the public edge.
+- **Kuma SQLite backup consistency.** Use `.backup` or a brief stop; do not copy a live database blindly.
+- **The appliance has a route into the private network.** Dedicated peer, split tunnel, internal firewall allowlist, read-only credentials, documented revoke. Prefer push-first to avoid broad LAN access.
+- **The WireGuard sidecar is privileged.** It needs `NET_ADMIN` and `/dev/net/tun`; keep it minimal, pinned, and separate from the app.
+- **Split tunnel is mandatory for alerting.** If all traffic goes through the VPN, a tunnel failure also silences notifications.
+- **The website runtime cannot host the sidecar.** Use a dedicated rootful Compose role for the appliance; keep `add_website` for public websites.
+- **The backup check depends on `restic1`.** The "check missing" rule must alert when the checker itself dies.
+- **CVE noise.** Without fixed-only, severity, exposure, first-seen, and an allowlist, the alerts will be ignored.
+- **Inventory export can leak secrets.** Whitelist fields; never export vault values or credential-bearing URLs.
+- **Floating tags hide identity.** Record digests; compare upstream digests for update availability.
+- **Time drift breaks age math.** Ensure NTP.
+- **Gateway disk.** SBOMs and JSON history need retention.
+- **Kuma v3 is beta.** Stay on 2.x until the migration is stable.
+
+## Suggested commits
+
+```text
+docs: add monitoring infrastructure plan
+feat(monitoring): deploy gateway monitoring appliance
+feat(monitoring): add availability probes
+feat(restic): push backup freshness from restic1
+feat(monitoring): export declared and observed inventory
+feat(monitoring): scan running images with trivy
+```

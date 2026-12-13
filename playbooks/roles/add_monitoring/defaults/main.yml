@@ -1,0 +1,25 @@
+---
+add_monitoring_project_dir: /opt/monitoring
+add_monitoring_compose_file: "{{ add_monitoring_project_dir }}/docker-compose.yml"
+add_monitoring_env_file: "{{ add_monitoring_project_dir }}/.env"
+add_monitoring_data_dir: "{{ add_monitoring_project_dir }}/data"
+add_monitoring_kuma_data_dir: "{{ add_monitoring_data_dir }}/kuma"
+add_monitoring_owner: root
+add_monitoring_group: root
+
+# Pin the 2.x line. The latest tag still points at Uptime Kuma 1.x, and the
+# 3.x line is still a beta.
+add_monitoring_kuma_image: >-
+  louislam/uptime-kuma:2.5.13@sha256:d4cc60d8f4f2b103425ae4206ddbb2f2cc8f01b3280c7b9f9b4f1a5dc9eb279e
+add_monitoring_kuma_container_name: uptime-kuma
+add_monitoring_kuma_listen_host: 127.0.0.1
+add_monitoring_kuma_listen_port: 3001
+add_monitoring_timezone: Etc/UTC
+
+# Kuma keeps its state in SQLite under /app/data. The admin UI is only
+# reachable from the host loopback; use an SSH tunnel to reach it.
+add_monitoring_kuma_environment:
+  TZ: "{{ add_monitoring_timezone }}"
+  UPTIME_KUMA_PORT: "{{ add_monitoring_kuma_listen_port }}"
+
+add_monitoring_pull_images: false

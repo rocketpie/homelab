@@ -17,6 +17,11 @@
             if inventory_hostname in groups['vpn_gateway'] | default([])
             else []
           )
+        + (
+            ['add_monitoring']
+            if inventory_hostname in groups['monitoring'] | default([])
+            else []
+          )
       }}
 
   pre_tasks:
@@ -35,6 +40,7 @@
             - caddy
             - wg-easy
             - website
+            - monitoring
 
   roles:
     - role: add_autoupdate
@@ -45,6 +51,8 @@
       when: inventory_hostname in groups['website'] | default([])
     - role: add_vpn_gateway
       when: inventory_hostname in groups['vpn_gateway'] | default([])
+    - role: add_monitoring
+      when: inventory_hostname in groups['monitoring'] | default([])
 
   post_tasks:
     - name: Record successful deployment history for the public gateway
@@ -62,3 +70,4 @@
             - caddy
             - wg-easy
             - website
+            - monitoring

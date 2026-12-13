@@ -51,7 +51,7 @@ $env:ANSIBLE_VAULT_PASSWORD_FILE = $activeVaultPasswordPath
 Assert-Path $playbook
 Assert-Path $inventory
 
-foreach ($role in @("add_caddy", "add_firewall", "add_vpn_gateway", "add_website")) {
+foreach ($role in @("add_caddy", "add_firewall", "add_vpn_gateway", "add_website", "add_monitoring")) {
     Assert-Path (Join-Path $repoRoot "playbooks/roles/$role/tasks/main.yml")
 }
 
@@ -94,6 +94,7 @@ if ($LASTEXITCODE -ne 0) {
 
 $vpnGatewayHosts = @(Get-InventoryGroupHostNames $inventoryJson.vpn_gateway)
 $websiteHosts = @(Get-InventoryGroupHostNames $inventoryJson.website)
+$monitoringHosts = @(Get-InventoryGroupHostNames $inventoryJson.monitoring)
 
 # Co-hosting is allowed: a host may be in both groups. Do not assert they are
 # disjoint, and keep the union as the set of public/Caddy hosts.
@@ -101,6 +102,12 @@ $vserverHostNames = @(($vpnGatewayHosts + $websiteHosts) | Select-Object -Unique
 if ($vserverHostNames.Count -eq 0) {
     throw "No hosts found in the vpn_gateway or website inventory groups."
 }
+
+$unexpectedMonitoringHosts = @($monitoringHosts | Where-Object { $vserverHostNames -notcontains $_ })
+if ($unexpectedMonitoringHosts.Count -gt 0) {
+    throw "Monitoring hosts must also be public gateway hosts: $($unexpectedMonitoringHosts -join ', ')"
+}
+Write-Host "[ok] monitoring hosts are public gateway hosts"
 
 $allRouteHostnames = @()
 
@@ -267,7 +274,20 @@ $playbookContent = Get-Content -LiteralPath $playbook -Raw
 if ($playbookContent -match 'add_proxmox_vm|export_autoinstall_seed|proxmox_api') {
     throw "add-public-gateway.yml must not depend on the Proxmox/PXE workflow."
 }
-Write-Host "[ok] playbook is standalone"
+if ($playbookContent -notmatch "groups\['monitoring'\]" -or $playbookContent -notmatch "role: add_monitoring") {
+    throw "add-public-gateway.yml must wire add_monitoring through the monitoring group."
+}
+Write-Host "[ok] playbook is standalone and monitoring is wired"
+
+$monitoringDefaultsPath = Join-Path $repoRoot "playbooks/roles/add_monitoring/defaults/main.yml"
+$monitoringDefaults = Get-Content -LiteralPath $monitoringDefaultsPath -Raw
+if ($monitoringDefaults -notmatch '@sha256:') {
+    throw "The monitoring image must be digest-pinned."
+}
+if ($monitoringDefaults -notmatch '(?m)^add_monitoring_kuma_listen_host:\s*127\.0\.0\.1\s*$') {
+    throw "The monitoring admin UI must stay loopback-only."
+}
+Write-Host "[ok] monitoring image pin and loopback listener"
 
 & ansible-playbook -i $inventory $playbook --syntax-check | Out-Null
 if ($LASTEXITCODE -ne 0) {
@@ -281,6 +301,7 @@ $lintTargets = @(
     (Join-Path $repoRoot "playbooks/roles/add_firewall"),
     (Join-Path $repoRoot "playbooks/roles/add_vpn_gateway"),
     (Join-Path $repoRoot "playbooks/roles/add_website"),
+    (Join-Path $repoRoot "playbooks/roles/add_monitoring"),
     (Join-Path $repoRoot "playbooks/roles/add_docker")
 )
 

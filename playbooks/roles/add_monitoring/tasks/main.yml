@@ -1,0 +1,98 @@
+---
+- name: Validate monitoring inputs
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['system'] == 'Linux'
+      - ansible_facts['distribution'] == 'Ubuntu'
+      - add_monitoring_kuma_listen_host == '127.0.0.1'
+      - add_monitoring_kuma_listen_port | int > 1023
+      - add_monitoring_kuma_listen_port | int < 65536
+      - add_monitoring_kuma_image is search('@sha256:')
+    fail_msg: >-
+      add_monitoring requires an Ubuntu host, a loopback-only Kuma listener,
+      and a digest-pinned image.
+
+- name: Check Docker Compose availability
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - version
+  changed_when: false
+
+- name: Ensure monitoring directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ add_monitoring_owner }}"
+    group: "{{ add_monitoring_group }}"
+    mode: "0750"
+  loop:
+    - "{{ add_monitoring_project_dir }}"
+    - "{{ add_monitoring_data_dir }}"
+    - "{{ add_monitoring_kuma_data_dir }}"
+  loop_control:
+    label: "{{ item }}"
+
+- name: Render monitoring environment file
+  ansible.builtin.template:
+    src: monitoring.env.j2
+    dest: "{{ add_monitoring_env_file }}"
+    owner: "{{ add_monitoring_owner }}"
+    group: "{{ add_monitoring_group }}"
+    mode: "0600"
+
+- name: Render monitoring Docker Compose file
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ add_monitoring_compose_file }}"
+    owner: "{{ add_monitoring_owner }}"
+    group: "{{ add_monitoring_group }}"
+    mode: "0640"
+
+- name: Pull monitoring container images
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - pull
+    chdir: "{{ add_monitoring_project_dir }}"
+  changed_when: false
+  when: add_monitoring_pull_images | bool
+
+- name: Deploy monitoring container stack
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - up
+      - --detach
+      - --remove-orphans
+    chdir: "{{ add_monitoring_project_dir }}"
+  register: add_monitoring_compose_up
+  changed_when: >-
+    (
+      (add_monitoring_compose_up.stdout | default(''))
+      ~ (add_monitoring_compose_up.stderr | default(''))
+    ) is search('(Created|Started|Recreated|Pulled)')
+
+- name: Wait for the Kuma loopback listener
+  ansible.builtin.wait_for:
+    host: "{{ add_monitoring_kuma_listen_host }}"
+    port: "{{ add_monitoring_kuma_listen_port }}"
+    delay: 2
+    timeout: 120
+
+- name: Show monitoring container status
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - ps
+    chdir: "{{ add_monitoring_project_dir }}"
+  register: add_monitoring_compose_ps
+  changed_when: false
+
+- name: Display monitoring container status
+  ansible.builtin.debug:
+    msg: "{{ add_monitoring_compose_ps.stdout_lines }}"
