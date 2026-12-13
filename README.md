@@ -81,6 +81,7 @@ PowerShell is kept for readable verification checks:
 pwsh tests/verify-devcontainer.ps1
 pwsh tests/verify-public-gateway-config.ps1
 pwsh tests/verify-public-deploy-script.ps1
+pwsh tests/verify-edit-vault-encrypt.ps1
 pwsh tests/verify-vault-template-render.ps1
 ```
 

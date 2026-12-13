@@ -41,6 +41,7 @@ function Write-Help {
     Write-Host "  -Help                  Show this help (default)"
     Write-Host ""
     Write-Host "Automatically uses the active environment's vault password from vault_pass.ps1."
+    Write-Host "Plaintext vault.yml files are encrypted with the active password before editing."
     Write-Host "ANSIBLE_LOCAL_TEMP and TMPDIR are set to /dev/shm so the editor's plaintext copy stays on tmpfs."
     Write-Host ""
     Write-Host "Activate an environment on the container host first:"
@@ -68,6 +69,10 @@ function Invoke-VaultEdit([string]$VaultPath) {
     Ensure-ActiveVaultPassword
     Assert-TmpfsDirectory $vaultTempDirectory
 
+    if (-not (Test-EncryptedVault $resolvedVaultPath)) {
+        Protect-PlaintextVault $resolvedVaultPath
+    }
+
     # ansible-vault writes the decrypted editor copy under ANSIBLE_LOCAL_TEMP,
     # not TMPDIR. Set both so Ansible and the editor stay on tmpfs.
     $previousLocalTemp = $env:ANSIBLE_LOCAL_TEMP
@@ -84,6 +89,26 @@ function Invoke-VaultEdit([string]$VaultPath) {
         Restore-EnvironmentVariable "ANSIBLE_LOCAL_TEMP" $previousLocalTemp
         Restore-EnvironmentVariable "TMPDIR" $previousTmpDir
     }
+}
+
+function Test-EncryptedVault([string]$Path) {
+    $firstLine = Get-Content -LiteralPath $Path -TotalCount 1
+    return $firstLine -like '$ANSIBLE_VAULT;*'
+}
+
+function Protect-PlaintextVault([string]$Path) {
+    $relativePath = [System.IO.Path]::GetRelativePath($PSScriptRoot, $Path)
+    Write-Warning "Vault file '$relativePath' is not encrypted. Encrypting it with the active vault password before editing."
+
+    $encryptedLines = @(& ansible-vault encrypt $Path --vault-password-file $vaultPasswordScript --output=-)
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to encrypt '$relativePath'."
+    }
+    if ($encryptedLines.Count -eq 0) {
+        throw "ansible-vault returned no encrypted content for '$relativePath'."
+    }
+
+    Set-Content -LiteralPath $Path -Encoding utf8NoBOM -Value $encryptedLines
 }
 
 function Assert-TmpfsDirectory([string]$Path) {

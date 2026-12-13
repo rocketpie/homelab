@@ -166,12 +166,7 @@ pwsh srv/Initialize-VaultTemplates.ps1
 
 The `add_ansible_execution` role does not create `vault.yml` files on the execution VM. synchronize your environment store there instead;
 
-`Set-Environment.ps1` refuses to copy a plaintext `vault.yml`. Encrypt it first with the active environment's password:
-
-```bash
-ansible-vault encrypt path/to/vault.yml --vault-password-file vault_pass.ps1
-```
-
+`Set-Environment.ps1` refuses to copy a plaintext `vault.yml`. Encrypt it first with the active environment's password. (`Edit-Vault.ps1` auto-encrypts plaintext vault files)
 
 Use `Edit-Vault.ps1` inside the dev container to edit an existing vault. Select
 a vault by the name of its parent directory; tab-completion lists every
@@ -182,7 +177,7 @@ pwsh Edit-Vault.ps1 restic1
 ```
 
 It uses the active environment's password through `vault_pass.ps1` and sets
-`ANSIBLE_LOCAL_TEMP=/dev/shm` so the editor's plaintext copy stays on tmpfs.
+`ANSIBLE_LOCAL_TEMP=/dev/shm` so the editor's plaintext copy stays on tmpfs. 
 
 ## Security notes
 
