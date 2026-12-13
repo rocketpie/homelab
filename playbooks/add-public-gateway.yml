@@ -22,6 +22,14 @@
             if inventory_hostname in groups['monitoring'] | default([])
             else []
           )
+        + (
+            ['add_vpn_client']
+            if (
+              inventory_hostname in groups['monitoring'] | default([])
+              and (add_vpn_client_config | default('', true) | string | trim | length > 0)
+            )
+            else []
+          )
       }}
 
   pre_tasks:
@@ -41,6 +49,7 @@
             - wg-easy
             - website
             - monitoring
+            - vpn-client
 
   roles:
     - role: add_autoupdate
@@ -52,6 +61,8 @@
     - role: add_vpn_gateway
       when: inventory_hostname in groups['vpn_gateway'] | default([])
     - role: add_monitoring
+      when: inventory_hostname in groups['monitoring'] | default([])
+    - role: add_vpn_client
       when: inventory_hostname in groups['monitoring'] | default([])
 
   post_tasks:
@@ -71,3 +82,4 @@
             - wg-easy
             - website
             - monitoring
+            - vpn-client

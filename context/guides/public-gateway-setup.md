@@ -21,6 +21,7 @@ SSH. It deliberately does **not** use:
 | `add_caddy` | Caddy on 80/443 with host networking, generated `Caddyfile` |
 | `add_website` | rootless website runtime, publish/backup keys, manifest-driven deploy agent |
 | `add_vpn_gateway` | wg-easy only |
+| `add_vpn_client` | dedicated WireGuard client for monitoring hosts |
 | `add_monitoring` | rootful Uptime Kuma base, loopback-only |
 
 A host may run Caddy, public websites, and wg-easy together. Nothing in the
@@ -162,10 +163,10 @@ grep -qxF "$KEY" /root/.ssh/authorized_keys || printf '%s\n' "$KEY" >> /root/.ss
 ## Inventory and Host Vars
 
 A host in `website` gets `add_website`; a host in `vpn_gateway`
-gets `add_vpn_gateway`; a host in `monitoring` gets `add_monitoring`. The
-website role installs the rootless runtime, the publish/backup accounts, and the
-deploy agent. It does not need a list of websites. `add_monitoring` is
-loopback-only and needs no Caddy route.
+gets `add_vpn_gateway`; a host in `monitoring` gets `add_monitoring` and, when a
+VPN config is present, `add_vpn_client`. The website role installs the rootless
+runtime, the publish/backup accounts, and the deploy agent. It does not need a
+list of websites. `add_monitoring` is loopback-only and needs no Caddy route.
 
 Host vars contain **static policy**, not a per-website catalog:
 

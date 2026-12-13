@@ -12,6 +12,12 @@
       add_monitoring requires an Ubuntu host, a loopback-only Kuma listener,
       and a digest-pinned image.
 
+- name: Install monitoring packages
+  ansible.builtin.apt:
+    name: "{{ add_monitoring_packages }}"
+    state: present
+    update_cache: true
+
 - name: Check Docker Compose availability
   ansible.builtin.command:
     argv:
@@ -33,6 +39,62 @@
     - "{{ add_monitoring_kuma_data_dir }}"
   loop_control:
     label: "{{ item }}"
+
+- name: Ensure the monitoring backup staging directory exists
+  ansible.builtin.file:
+    path: "{{ add_monitoring_backup_dir }}"
+    state: directory
+    owner: "{{ add_monitoring_owner }}"
+    group: "{{ add_monitoring_group }}"
+    mode: "0700"
+
+- name: Install the monitoring snapshot script
+  ansible.builtin.template:
+    src: monitoring-snapshot.sh.j2
+    dest: "{{ add_monitoring_snapshot_script_path }}"
+    owner: "{{ add_monitoring_owner }}"
+    group: "{{ add_monitoring_group }}"
+    mode: "0750"
+
+- name: Install the monitoring restore helper
+  ansible.builtin.template:
+    src: monitoring-restore.sh.j2
+    dest: "{{ add_monitoring_restore_script_path }}"
+    owner: "{{ add_monitoring_owner }}"
+    group: "{{ add_monitoring_group }}"
+    mode: "0750"
+
+- name: Manage monitoring VPN host entries
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    marker: "# {mark} ANSIBLE MANAGED BLOCK add_monitoring"
+    block: |-
+      {% for entry in add_monitoring_vpn_hosts %}
+      {{ entry.ip }} {{ entry.names | join(' ') }}
+      {% endfor %}
+    state: "{{ 'present' if add_monitoring_vpn_hosts | length > 0 else 'absent' }}"
+
+- name: Ensure the restic backup service drop-in directory exists
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ add_monitoring_restic_service_name }}.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: add_monitoring_vpn_hosts | length > 0
+
+- name: Make the restic backup wait for the monitoring VPN
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/{{ add_monitoring_restic_service_name }}.d/10-monitoring-vpn.conf"
+    content: |
+      [Unit]
+      Wants=wg-quick@{{ add_monitoring_vpn_interface }}.service
+      After=wg-quick@{{ add_monitoring_vpn_interface }}.service
+    owner: root
+    group: root
+    mode: "0644"
+  when: add_monitoring_vpn_hosts | length > 0
+  notify: Reload systemd
 
 - name: Render monitoring environment file
   ansible.builtin.template:

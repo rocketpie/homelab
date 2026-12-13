@@ -37,4 +37,4 @@ homelab_dns_records:
     - "licht.vpn.lan"
     - "grafana.vpn.lan"
   "10.13.0.3":
-    - "gateway.vpn.lan"
+    - "gateway1.vpn.lan"

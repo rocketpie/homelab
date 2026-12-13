@@ -43,6 +43,31 @@
             | trim
           }}
 
+    - name: Materialize VPN DNS servers for split DNS
+      ansible.builtin.set_fact:
+        add_vpn_client_split_dns_servers: >-
+          {{
+            add_vpn_client_config
+            | regex_findall('(?im)^[ \t]*DNS[ \t]*=[ \t]*(.+)$')
+            | map('split', ',')
+            | flatten
+            | map('trim')
+            | reject('equalto', '')
+            | list
+          }}
+      when: add_vpn_client_split_dns_domains | length > 0
+
+    - name: Validate split DNS inputs
+      ansible.builtin.assert:
+        that:
+          - not (add_vpn_client_use_vpn_dns | bool)
+          - add_vpn_client_split_dns_servers | length > 0
+        fail_msg: >-
+          add_vpn_client_split_dns_domains requires a DNS = line in the
+          WireGuard client config and must not be combined with
+          add_vpn_client_use_vpn_dns.
+      when: add_vpn_client_split_dns_domains | length > 0
+
     - name: Install WireGuard client package
       ansible.builtin.apt:
         name: "{{ add_vpn_client_package_name }}"
@@ -76,6 +101,20 @@
         group: root
         mode: "0600"
       no_log: true
+      notify: Restart WireGuard client
+
+    - name: Manage split DNS hooks in the WireGuard config
+      ansible.builtin.blockinfile:
+        path: "{{ add_vpn_client_config_path }}"
+        marker: "# {mark} ANSIBLE MANAGED SPLIT DNS"
+        insertafter: '^\[Interface\]\s*$'
+        block: |
+          PostUp = resolvectl dns %i {{ add_vpn_client_split_dns_servers | join(' ') }}; resolvectl domain %i {{ add_vpn_client_split_dns_domains | join(' ') }}
+          PreDown = resolvectl revert %i
+        owner: root
+        group: root
+        mode: "0600"
+        state: "{{ 'present' if add_vpn_client_split_dns_domains | length > 0 else 'absent' }}"
       notify: Restart WireGuard client
 
     - name: Ensure WireGuard client service is enabled and started

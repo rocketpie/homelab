@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+live_dir={{ add_monitoring_kuma_data_dir | quote }}
+staging_dir={{ add_monitoring_backup_dir | quote }}
+db_name={{ add_monitoring_kuma_db_name | quote }}
+
+umask 077
+install -d -m 0700 "$staging_dir"
+
+# Kuma keeps SQLite in WAL mode. Copying kuma.db directly can capture a
+# half-committed database, so use SQLite's online backup API first.
+tmp_db="$staging_dir/.${db_name}.tmp"
+rm -f "$tmp_db"
+python3 - "$live_dir/$db_name" "$tmp_db" <<'PY'
+import sqlite3
+import sys
+
+source = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
+target = sqlite3.connect(sys.argv[2])
+try:
+    source.backup(target)
+finally:
+    target.close()
+    source.close()
+PY
+chmod 0600 "$tmp_db"
+mv -f "$tmp_db" "$staging_dir/$db_name"
+
+for name in upload screenshots docker-tls; do
+  if [[ -d "$live_dir/$name" ]]; then
+    rsync -a --delete "$live_dir/$name/" "$staging_dir/$name/"
+  fi
+done
+
+if [[ -f "$live_dir/db-config.json" ]]; then
+  install -m 0600 "$live_dir/db-config.json" "$staging_dir/db-config.json"
+fi
+
+find "$staging_dir" -type d -exec chmod 0700 {} +
+find "$staging_dir" -type f -exec chmod 0600 {} +
+
+echo "monitoring snapshot complete: $staging_dir"

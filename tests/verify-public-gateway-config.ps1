@@ -51,7 +51,7 @@ $env:ANSIBLE_VAULT_PASSWORD_FILE = $activeVaultPasswordPath
 Assert-Path $playbook
 Assert-Path $inventory
 
-foreach ($role in @("add_caddy", "add_firewall", "add_vpn_gateway", "add_website", "add_monitoring")) {
+foreach ($role in @("add_caddy", "add_firewall", "add_vpn_gateway", "add_website", "add_monitoring", "add_vpn_client")) {
     Assert-Path (Join-Path $repoRoot "playbooks/roles/$role/tasks/main.yml")
 }
 
@@ -61,6 +61,8 @@ if (Test-Path -LiteralPath (Join-Path $repoRoot "playbooks/roles/add_lobby")) {
 Write-Host "[ok] legacy add_lobby role is removed"
 
 $backupReadmeTemplate = Join-Path $repoRoot "playbooks/roles/add_website/templates/website-backup-README.md.j2"
+Assert-Path (Join-Path $repoRoot "playbooks/roles/add_monitoring/templates/monitoring-snapshot.sh.j2")
+Assert-Path (Join-Path $repoRoot "playbooks/roles/add_monitoring/templates/monitoring-restore.sh.j2")
 foreach ($template in @(
         "website-schema.json",
         "website-policy.json.j2",
@@ -277,6 +279,9 @@ if ($playbookContent -match 'add_proxmox_vm|export_autoinstall_seed|proxmox_api'
 if ($playbookContent -notmatch "groups\['monitoring'\]" -or $playbookContent -notmatch "role: add_monitoring") {
     throw "add-public-gateway.yml must wire add_monitoring through the monitoring group."
 }
+if ($playbookContent -notmatch "role: add_vpn_client") {
+    throw "add-public-gateway.yml must wire add_vpn_client for monitoring hosts."
+}
 Write-Host "[ok] playbook is standalone and monitoring is wired"
 
 $monitoringDefaultsPath = Join-Path $repoRoot "playbooks/roles/add_monitoring/defaults/main.yml"
@@ -287,7 +292,10 @@ if ($monitoringDefaults -notmatch '@sha256:') {
 if ($monitoringDefaults -notmatch '(?m)^add_monitoring_kuma_listen_host:\s*127\.0\.0\.1\s*$') {
     throw "The monitoring admin UI must stay loopback-only."
 }
-Write-Host "[ok] monitoring image pin and loopback listener"
+if ($monitoringDefaults -notmatch '(?m)^add_monitoring_snapshot_script_path:\s*/usr/local/sbin/monitoring-snapshot\s*$') {
+    throw "The monitoring snapshot script path must be stable for restic."
+}
+Write-Host "[ok] monitoring image pin, loopback listener, and snapshot hook"
 
 & ansible-playbook -i $inventory $playbook --syntax-check | Out-Null
 if ($LASTEXITCODE -ne 0) {
@@ -302,6 +310,7 @@ $lintTargets = @(
     (Join-Path $repoRoot "playbooks/roles/add_vpn_gateway"),
     (Join-Path $repoRoot "playbooks/roles/add_website"),
     (Join-Path $repoRoot "playbooks/roles/add_monitoring"),
+    (Join-Path $repoRoot "playbooks/roles/add_vpn_client"),
     (Join-Path $repoRoot "playbooks/roles/add_docker")
 )
 

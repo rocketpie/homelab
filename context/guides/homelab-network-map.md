@@ -23,5 +23,5 @@
 
 
 ## `10.13.0.0/24` VPN overlay
-- ip `10.13.0.3` 'gateway'
+- ip `10.13.0.3` 'gateway1'
 - ip `10.13.0.6` 'dockerhost1'

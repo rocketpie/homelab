@@ -12,6 +12,10 @@ add_vpn_client_config: ""
 add_vpn_client_overlay_ipv4: ""
 add_vpn_client_overlay_ipv4_regex: '(?im)^Address\s*=\s*([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)(?:/\d+)?(?:\s*,.*)?\s*$'
 
+# Split DNS: route only these domains through the VPN DNS servers from the
+# config's DNS = line, leaving public DNS on the physical link.
+add_vpn_client_split_dns_domains: []
+
 # Homelab VMs get DNS from netplan/Unbound. A DNS entry in the WireGuard
 # client config makes wg-quick register the overlay as a systemd-resolved
 # default resolver, which can break .lan lookups when the tunnel or the

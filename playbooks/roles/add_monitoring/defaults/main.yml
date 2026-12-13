@@ -4,8 +4,24 @@ add_monitoring_compose_file: "{{ add_monitoring_project_dir }}/docker-compose.ym
 add_monitoring_env_file: "{{ add_monitoring_project_dir }}/.env"
 add_monitoring_data_dir: "{{ add_monitoring_project_dir }}/data"
 add_monitoring_kuma_data_dir: "{{ add_monitoring_data_dir }}/kuma"
+add_monitoring_backup_dir: "{{ add_monitoring_project_dir }}/backup"
 add_monitoring_owner: root
 add_monitoring_group: root
+
+add_monitoring_packages:
+  - python3-minimal
+  - rsync
+
+add_monitoring_kuma_db_name: kuma.db
+add_monitoring_snapshot_script_path: /usr/local/sbin/monitoring-snapshot
+add_monitoring_restore_script_path: /usr/local/sbin/monitoring-restore
+add_monitoring_restic_service_name: restic-backup-monitoring.service
+add_monitoring_vpn_interface: co3d
+
+# Extra /etc/hosts entries for names that resolve only through the VPN. The
+# WireGuard client role strips DNS by default so public DNS survives a tunnel
+# outage; these entries keep internal names usable without VPN DNS.
+add_monitoring_vpn_hosts: []
 
 # Pin the 2.x line. The latest tag still points at Uptime Kuma 1.x, and the
 # 3.x line is still a beta.

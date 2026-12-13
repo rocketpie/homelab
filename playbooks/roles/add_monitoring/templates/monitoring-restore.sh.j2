@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+live_dir={{ add_monitoring_kuma_data_dir | quote }}
+staging_dir={{ add_monitoring_backup_dir | quote }}
+project_dir={{ add_monitoring_project_dir | quote }}
+db_name={{ add_monitoring_kuma_db_name | quote }}
+restore_script=/usr/local/bin/restic-restore-monitoring
+
+if [[ ! -x "$restore_script" ]]; then
+  echo "Missing restic restore helper: $restore_script" >&2
+  echo "Run add-restic-client.yml for this host first." >&2
+  exit 1
+fi
+
+if [[ ! -f "$live_dir/$db_name" ]]; then
+  echo "Missing live Kuma database: $live_dir/$db_name" >&2
+  exit 1
+fi
+
+echo "This restores the monitoring restic snapshot into $staging_dir,"
+echo "then replaces the live Kuma data with it."
+echo
+
+"$restore_script" --foreground latest
+
+if [[ ! -s "$staging_dir/$db_name" ]]; then
+  echo "Restore did not produce a usable database: $staging_dir/$db_name" >&2
+  exit 1
+fi
+
+live_owner="$(stat -c '%u:%g' "$live_dir/$db_name")"
+
+trap 'echo "Restore failed after stopping Kuma. Kuma remains stopped." >&2' ERR
+
+cd "$project_dir"
+docker compose stop kuma
+rsync -a --delete "$staging_dir/" "$live_dir/"
+chown -R "$live_owner" "$live_dir"
+find "$live_dir" -type d -exec chmod 0750 {} +
+find "$live_dir" -type f -exec chmod 0600 {} +
+docker compose start kuma
+
+trap - ERR
+echo "Monitoring restore complete; Kuma restarted."

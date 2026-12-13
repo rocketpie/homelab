@@ -25,6 +25,36 @@ add_website_backup_pull_host: "{{ dns_name }}"
 # Preserve the CI publish key across playbook runs. Rotate it deliberately.
 add_website_publish_key_rotate: false
 
+add_vpn_client_overlay_ipv4: "10.13.0.3"
+add_vpn_client_use_vpn_dns: false
+
+# Resolve VPN-only names through the VPN DNS servers without taking over
+# public DNS. The gateway still needs public DNS when the tunnel is down.
+add_vpn_client_split_dns_domains:
+  - "~vpn.lan"
+
+add_admin_scripts_user: "root"
+add_admin_scripts_group: "root"
+
+add_restic_client_repositories:
+  - name: "monitoring"
+    path: "/opt/monitoring/backup"
+    repository: "rest:http://{rest_username}:{rest_password}@backup.vpn.lan:8000/{rest_username}/monitoring"
+    backup_pre_command: "/usr/local/sbin/monitoring-snapshot"
+    backup_timer_on_calendar: "*-*-* 03:30:00"
+    backup_timer_randomized_delay_sec: "15m"
+    backup_schedule_enabled: true
+
+add_restic_client_host_extra_scripts:
+  - name: "monitoring-restore"
+    link_target: "/usr/local/sbin/monitoring-restore"
+
 # vault.yml:
 # add_vpn_client_config: |
 #   SECRET_VALUE_HERE
+#
+# add_restic_client_repository_credentials:
+#   monitoring:
+#     rest_username: "SECRET_VALUE_HERE"
+#     rest_password: "SECRET_VALUE_HERE"
+#     repository_password: "SECRET_VALUE_HERE"

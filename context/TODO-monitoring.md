@@ -6,8 +6,11 @@ Status: **draft**
 
 `add_monitoring` is wired into `gateway1` through the `monitoring` inventory
 group and `playbooks/add-public-gateway.yml`. It deploys digest-pinned Uptime
-Kuma 2.x at `/opt/monitoring`, loopback-only, with persistent SQLite data. See
-[`context/guides/monitoring-appliance.md`](guides/monitoring-appliance.md).
+Kuma 2.x at `/opt/monitoring`, loopback-only, with persistent SQLite data, a
+dedicated WireGuard peer, split DNS, a consistent SQLite snapshot staging
+directory, and a working restic backup plus admin scripts/timer. The restic
+retention entry for `gateway1/monitoring` still needs a successful restic1 run.
+See [`context/guides/monitoring-appliance.md`](guides/monitoring-appliance.md).
 
 ## Goal
 
@@ -305,13 +308,13 @@ Trivy scans the **running digests** from the observed inventory, so no per-host 
 
 - [ ] Choose the gateway and confirm CPU, memory, disk, and provider uptime are adequate.
 - [x] Add an `add_monitoring` role (or equivalent) that owns `/opt/monitoring`, the Compose project, the data directory, and the `.env` file.
-- [ ] Add the WireGuard sidecar or a host-level peer. Use a dedicated peer, split tunnel, and a toggle/revoke procedure.
+- [x] Add the WireGuard sidecar or a host-level peer. Use a dedicated peer, split tunnel, and a toggle/revoke procedure.
 - [x] Run Kuma pinned to 2.x, with a persistent `/app/data` volume, loopback-only port, and healthcheck.
 - [ ] Add the app image delivery path (registry pull or Ansible load) and the Caddy route for the app only.
 - [ ] Add the snapshots volume and decide whether the app or a tiny static service serves it.
 - [ ] Configure one notification channel and send a test alert.
 - [ ] Add an external dead-man heartbeat.
-- [ ] Back up the Kuma database and snapshots; add them to the backup catalog.
+- [x] Back up the Kuma database and snapshots; add them to the backup catalog. Snapshot staging, restic client, admin scripts, timer, and a verified restore are live; the restic1 retention run is still pending.
 - [ ] Document the monitor list and the click-ops reality.
 - [ ] Test: gateway reboot, VPN down, and home/hypervisor outage. Alerts must still leave the appliance.
 
@@ -337,6 +340,7 @@ Trivy scans the **running digests** from the observed inventory, so no per-host 
 - [ ] Push `backup/run/<repo>` on every check and `backup/fresh/<repo>` based on the age threshold.
 - [ ] Publish `backups.json` with age, count, size, and check status.
 - [ ] Add the two-rule alert policy: stale snapshot and missing check.
+- [ ] Verify that the rclone off-site-copy is recent
 - [ ] Verify that no repository password leaves `restic1`.
 
 ### Phase 5 - Inventory

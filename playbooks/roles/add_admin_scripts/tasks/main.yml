@@ -116,6 +116,7 @@
       }}
   when:
     - add_admin_scripts_connection_user_getent_result is defined
+    - add_admin_scripts_connection_user_getent_result.rc is defined
     - add_admin_scripts_connection_user_getent_result.rc == 0
     - add_admin_scripts_connection_user_getent_result.stdout | string | trim | length > 0
 
@@ -131,6 +132,7 @@
     state: absent
   when:
     - add_admin_scripts_legacy_broken_dir_stat is defined
+    - add_admin_scripts_legacy_broken_dir_stat.stat is defined
     - add_admin_scripts_legacy_broken_dir_stat.stat.exists
 
 - name: Ensure admin script directory exists
