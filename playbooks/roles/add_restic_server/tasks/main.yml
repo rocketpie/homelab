@@ -63,10 +63,10 @@
     add_restic_server_installed_go_version: >-
       {{
         (
-          add_restic_server_go_version_content.content
-          | b64decode
-          | regex_replace('\r', '')
-          | split('\n')
+          (
+            add_restic_server_go_version_content.content
+            | b64decode
+          ).splitlines()
           | first
           | default('')
           | regex_replace('^go', '')
@@ -235,10 +235,10 @@
     add_restic_server_current_htpasswd_usernames: >-
       {{
         (
-          add_restic_server_htpasswd_content.content
-          | b64decode
-          | regex_replace('\r', '')
-          | split('\n')
+          (
+            add_restic_server_htpasswd_content.content
+            | b64decode
+          ).splitlines()
           | map('regex_replace', ':.*$', '')
           | reject('equalto', '')
           | list
