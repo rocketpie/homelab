@@ -22,7 +22,10 @@ param(
     [string]$Playbook,
 
     [Parameter(ParameterSetName = "Run")]
-    [string[]]$Limit
+    [string[]]$Limit,
+
+    [Parameter(ParameterSetName = "Run")]
+    [string[]]$Tags
 )
 
 Set-StrictMode -Version Latest
@@ -34,7 +37,7 @@ $debugEnabled = $PSBoundParameters.ContainsKey('Debug')
 
 function Write-Help {
     Write-Host "Usage:"
-    Write-Host "  pwsh run.ps1 <playbook> [-Limit <host>[,<host>]] [-Debug]"
+    Write-Host "  pwsh run.ps1 <playbook> [-Limit <host>[,<host>]] [-Tags <tag>[,<tag>]] [-Debug]"
     Write-Host "  pwsh run.ps1 -Help"
     Write-Host ""
     Write-Host "Arguments:"
@@ -43,6 +46,7 @@ function Write-Help {
     Write-Host "Options:"
     Write-Host "  -Help                  Show this help (default)"
     Write-Host "  -Limit                 Pass an Ansible host limit, e.g. -Limit gateway1"
+    Write-Host "  -Tags                  Pass Ansible task tags, e.g. -Tags restic_users"
     Write-Host "  -Debug                 Run ansible-playbook with -v"
     Write-Host ""
     Write-Host "This is a convenience wrapper around ansible-playbook. For the current pwsh session it:"
@@ -65,7 +69,7 @@ function Main {
         }
 
         "Run" {
-            Invoke-Playbook -PlaybookName $Playbook -Limit $Limit
+            Invoke-Playbook -PlaybookName $Playbook -Limit $Limit -Tags $Tags
         }
     }
 }
@@ -124,7 +128,7 @@ function Use-ActiveEnvironment($State) {
     }
 }
 
-function Invoke-Playbook([string]$PlaybookName, [string[]]$Limit) {
+function Invoke-Playbook([string]$PlaybookName, [string[]]$Limit, [string[]]$Tags) {
     Require-Command "ansible-playbook"
 
     $activeEnvironment = Get-ActiveEnvironmentState
@@ -146,6 +150,9 @@ function Invoke-Playbook([string]$PlaybookName, [string[]]$Limit) {
     $ansibleArgs = @("-i", $inventory, $playbookPath)
     if ($null -ne $Limit -and $Limit.Count -gt 0) {
         $ansibleArgs += @("--limit", ($Limit -join ","))
+    }
+    if ($null -ne $Tags -and $Tags.Count -gt 0) {
+        $ansibleArgs += @("--tags", ($Tags -join ","))
     }
     $activeVaultPasswordFile = Get-ActiveRuntimePath $activeEnvironment "vaultPasswordFile" "hostVaultPasswordFile"
     if (-not [string]::IsNullOrWhiteSpace($activeVaultPasswordFile)) {

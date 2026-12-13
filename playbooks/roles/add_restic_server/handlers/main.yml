@@ -7,3 +7,5 @@
   ansible.builtin.service:
     name: "{{ add_restic_server_service_name }}"
     state: restarted
+  tags:
+    - restic_users

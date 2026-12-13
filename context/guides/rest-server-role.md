@@ -23,6 +23,29 @@ Before running `playbooks/add-rest-server.yml`, provide
 The role intentionally requires authentication and refuses to start
 `rest-server` without htpasswd entries.
 
+## Adding a repository user without rebuilding
+
+Adding a backup source does not require the full `add-rest-server.yml` run. The
+repository itself is created from the client with `restic init`; the server only
+needs the matching htpasswd user.
+
+Use the normal runbook with the `restic_users` tag:
+
+```bash
+pwsh run.ps1 add-rest-server.yml -Limit restic1 -Tags restic_users
+```
+
+That path:
+
+- reads the existing htpasswd file
+- reconciles it against `add_restic_server_htpasswd_entries`
+- restarts `rest-server` only when the file changes
+- does not run `apt`, download Go, or rebuild the binary
+
+The host vault must list every user that should remain in the htpasswd file.
+The role is declarative, so a user missing from the vault is removed and an
+existing password is replaced by the vault value.
+
 ## Testing
 
 Use `playbooks/test-restic-server.yml` for the first non-destructive validation

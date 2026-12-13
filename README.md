@@ -49,7 +49,7 @@ pwsh Set-Environment.ps1 -Environment <name>
 Then, inside the dev container:
 
 ```bash
-pwsh run.ps1 <playbook> [-Limit <host>] [-Debug]
+pwsh run.ps1 <playbook> [-Limit <host>] [-Tags <tag>] [-Debug]
 pwsh run.ps1 -Help
 ```
 

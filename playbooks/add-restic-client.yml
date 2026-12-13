@@ -29,6 +29,7 @@
         add_admin_scripts_extra_scripts: >-
           {{
             add_restic_client_admin_scripts_extra_scripts | default([])
+            + (add_restic_client_host_extra_scripts | default([]))
           }}
 
   post_tasks:

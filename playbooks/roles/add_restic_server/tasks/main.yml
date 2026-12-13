@@ -14,6 +14,8 @@
     fail_msg: >-
       provide add_restic_server_htpasswd_entries with usernames and plaintext
       passwords from the host vault.
+  tags:
+    - restic_users
 
 - name: Validate rest-server htpasswd entries
   ansible.builtin.assert:
@@ -26,6 +28,8 @@
   loop: "{{ add_restic_server_htpasswd_entries }}"
   loop_control:
     label: "{{ item.user | default('unnamed-user') }}"
+  tags:
+    - restic_users
 
 - name: Validate TLS inputs when enabled
   ansible.builtin.assert:
@@ -214,6 +218,8 @@
   ansible.builtin.stat:
     path: "{{ add_restic_server_htpasswd_file }}"
   register: add_restic_server_htpasswd_stat
+  tags:
+    - restic_users
 
 - name: Read existing rest-server htpasswd file
   ansible.builtin.slurp:
@@ -221,6 +227,8 @@
   register: add_restic_server_htpasswd_content
   when:
     - add_restic_server_htpasswd_stat.stat.exists
+  tags:
+    - restic_users
 
 - name: Materialize rest-server htpasswd usernames
   ansible.builtin.set_fact:
@@ -245,6 +253,8 @@
         | map('trim')
         | list
       }}
+  tags:
+    - restic_users
 
 - name: Remove stale rest-server htpasswd users
   community.general.htpasswd:
@@ -260,6 +270,8 @@
   loop_control:
     label: "{{ item }}"
   notify: Restart rest-server
+  tags:
+    - restic_users
 
 - name: Install rest-server htpasswd users
   community.general.htpasswd:
@@ -272,7 +284,10 @@
   loop: "{{ add_restic_server_htpasswd_entries }}"
   loop_control:
     label: "{{ item.user }}"
+  no_log: true
   notify: Restart rest-server
+  tags:
+    - restic_users
 
 - name: Set rest-server htpasswd file permissions
   ansible.builtin.file:
@@ -281,6 +296,8 @@
     group: "{{ add_restic_server_service_group }}"
     mode: "0640"
     state: file
+  tags:
+    - restic_users
 
 - name: Install rest-server systemd unit
   ansible.builtin.template:
