@@ -18,11 +18,11 @@ import (
 	"testing"
 	"time"
 
-	appkit "homelab/monitoring/internal/app"
-	"homelab/monitoring/internal/config"
-	"homelab/monitoring/internal/kuma"
-	"homelab/monitoring/internal/state"
-	"homelab/monitoring/internal/store"
+	appkit "homelab/rackview/internal/app"
+	"homelab/rackview/internal/config"
+	"homelab/rackview/internal/kuma"
+	"homelab/rackview/internal/state"
+	"homelab/rackview/internal/store"
 )
 
 type sentCode struct {

@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"homelab/monitoring/internal/config"
+	"homelab/rackview/internal/config"
 )
 
 // Mailer delivers the two messages the auth flow needs. Implementations must

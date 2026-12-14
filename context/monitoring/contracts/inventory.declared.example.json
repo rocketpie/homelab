@@ -8,13 +8,13 @@
       "role": "gateway",
       "exposure": "public",
       "managed": true,
-      "services": ["caddy", "monitoring-app", "uptime-kuma", "restic-client"],
+      "services": ["caddy", "rackview", "uptime-kuma", "restic-client"],
       "declaredImages": {
         "caddy": "caddy:2.11.7-alpine",
         "uptime-kuma": "louislam/uptime-kuma:2.5.13"
       },
       "declaredVersions": {
-        "monitoring-app": "0.1.0"
+        "rackview": "0.1.0"
       }
     },
     {

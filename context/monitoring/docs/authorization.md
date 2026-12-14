@@ -1,6 +1,6 @@
 # Authorization
 
-Canonical design for the monitoring app. Adapted from the rack/status app; the
+Canonical design for `rackview`, the monitoring app. Adapted from the rack/status app; the
 differences are listed at the end so the two implementations do not drift
 silently.
 

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"homelab/monitoring/internal/store"
+	"homelab/rackview/internal/store"
 )
 
 type adminUserResponse struct {

@@ -81,7 +81,7 @@ Group membership maps to service names in the template:
 docker           docker
 paperless        paperless
 immich           immich
-monitoring       monitoring-app, uptime-kuma
+monitoring       rackview, uptime-kuma
 website          caddy, website
 vpn_gateway      vpn-gateway
 restic_server    restic-server
@@ -113,7 +113,7 @@ add_monitoring_export_roles:
 The template then selects pins only for groups a host belongs to, for example:
 
 - `website` → `add_caddy_image`
-- `monitoring` → `add_monitoring_kuma_image`, monitoring-app version
+- `monitoring` → `add_monitoring_kuma_image`, `rackview` version
 - `vpn_gateway` → `add_vpn_gateway_wg_easy_image`
 - `immich` → `add_immich_version` and the declared images
 - `paperless` → paperless image pins

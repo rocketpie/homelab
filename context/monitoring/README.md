@@ -1,6 +1,7 @@
-# Monitoring app
+# rackview (monitoring app)
 
-The website for `status.co3d.eu`: a rack with blinkenlights.
+The Go app behind `status.co3d.eu`: a rack with blinkenlights. The Compose
+stack is the monitoring appliance; the app itself is `rackview`.
 
 - The **rack** and its units/services come from the declared inventory generated
   by `add_monitoring`.
@@ -19,7 +20,7 @@ Go 1.26 is the minimum because the SQLite driver requires it;
 
 ```text
 context/monitoring/
-  cmd/monitoring/
+  cmd/rackview/
     main.go            serve entry point and graceful shutdown
   internal/
     app/               routes, guards, auth, admin API, rate limiter
@@ -54,14 +55,14 @@ Details: [`docs/authorization.md`](docs/authorization.md).
 ```bash
 cd context/monitoring
 go test ./...
-go build -trimpath -o monitoring ./cmd/monitoring
+go build -trimpath -o rackview ./cmd/rackview
 
 MONITORING_DATA_DIR=./data \
 MONITORING_PUBLIC_URL=http://127.0.0.1:3002 \
 MONITORING_BOOTSTRAP_ADMIN_EMAILS=you@example.com \
 MONITORING_MAIL_LOG_FILE=./data/mail.log \
 MONITORING_KUMA_URL=http://127.0.0.1:3001 \
-./monitoring
+./rackview
 ```
 
 Open `http://127.0.0.1:3002/login`. In `log` mail mode nobody is e-mailed; the
@@ -145,7 +146,7 @@ Kuma monitor names are the join key:
 | --- | --- |
 | `host/<id>` | Whole host/unit light |
 | `host/<id>/<service>` | Service light, using the inventory service name |
-| `dns/…`, `backup/…`, `tls/…`, `inventory/…`, `security/…` | Shown under Infrastructure checks |
+| `dns/…`, `backup/…`, `tls/…`, `inventory/…`, `security/…`, `update/…` | Shown under Infrastructure checks |
 
 Monitor status values are Kuma's: `1 = up`, `0 = down`, `2 = pending`,
 `3 = maintenance`. A missing monitor is shown as `unknown`, not as down.
@@ -153,6 +154,10 @@ Monitor status values are Kuma's: `1 = up`, `0 = down`, `2 = pending`,
 The parser reads `monitor_status`, `monitor_response_time`, and the
 `monitor_uptime_ratio` line for `window="1d"`. Other monitors are never invented
 or inferred.
+
+Alerts go by e-mail from Kuma. An optional authenticated Kuma webhook into
+`rackview` for in-app notifications is additive and never part of the alert
+path.
 
 ## Storage
 

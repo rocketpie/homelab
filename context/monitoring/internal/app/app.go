@@ -11,14 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"homelab/monitoring/internal/config"
-	"homelab/monitoring/internal/inventory"
-	"homelab/monitoring/internal/kuma"
-	"homelab/monitoring/internal/mailer"
-	"homelab/monitoring/internal/rack"
-	"homelab/monitoring/internal/state"
-	"homelab/monitoring/internal/store"
-	"homelab/monitoring/internal/web"
+	"homelab/rackview/internal/config"
+	"homelab/rackview/internal/inventory"
+	"homelab/rackview/internal/kuma"
+	"homelab/rackview/internal/mailer"
+	"homelab/rackview/internal/rack"
+	"homelab/rackview/internal/state"
+	"homelab/rackview/internal/store"
+	"homelab/rackview/internal/web"
 )
 
 const (

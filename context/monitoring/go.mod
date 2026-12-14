@@ -1,4 +1,4 @@
-module homelab/monitoring
+module homelab/rackview
 
 go 1.26.0
 

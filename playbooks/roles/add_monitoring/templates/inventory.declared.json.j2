@@ -2,7 +2,7 @@
   'docker': ['docker'],
   'paperless': ['paperless'],
   'immich': ['immich'],
-  'monitoring': ['monitoring-app', 'uptime-kuma'],
+  'monitoring': ['rackview', 'uptime-kuma'],
   'website': ['caddy', 'website'],
   'vpn_gateway': ['vpn-gateway'],
   'restic_server': ['restic-server'],
@@ -49,7 +49,7 @@
 {%   endif %}
 {%   if 'monitoring' in host_groups %}
 {%     set _ = images.update({'uptime-kuma': hostvars[host].add_monitoring_kuma_image | default(monitoring_defaults_add_monitoring.add_monitoring_kuma_image)}) %}
-{%     set _ = versions.update({'monitoring-app': hostvars[host].add_monitoring_app_version | default(monitoring_defaults_add_monitoring.add_monitoring_app_version)}) %}
+{%     set _ = versions.update({'rackview': hostvars[host].add_monitoring_app_version | default(monitoring_defaults_add_monitoring.add_monitoring_app_version)}) %}
 {%   endif %}
 {%   if 'vpn_gateway' in host_groups %}
 {%     set _ = images.update({'wg-easy': hostvars[host].add_vpn_gateway_wg_easy_image | default(monitoring_defaults_add_vpn_gateway.add_vpn_gateway_wg_easy_image)}) %}

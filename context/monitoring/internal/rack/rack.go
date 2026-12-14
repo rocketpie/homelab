@@ -3,8 +3,8 @@ package rack
 import (
 	"sort"
 
-	"homelab/monitoring/internal/inventory"
-	"homelab/monitoring/internal/kuma"
+	"homelab/rackview/internal/inventory"
+	"homelab/rackview/internal/kuma"
 )
 
 type View struct {

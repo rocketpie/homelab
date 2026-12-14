@@ -1,10 +1,4 @@
-# Public gateway vServer host vars.
-#
-# The host is a member of both the vpn_gateway and website inventory groups.
-# It runs wg-easy plus the website agent.
-
 ansible_user: root
-
 add_firewall_ssh_port: 22
 
 # Host-local inbound exposure. Keep in sync with the Caddy listeners and the
@@ -21,22 +15,56 @@ add_firewall_wireguard_ports:
 # Set this to false (default) and rerun when DNS points at this host.
 # add_caddy_use_internal_tls: true
 add_caddy_acme_email: "lars@co3d.eu"
+
+# Permanent infrastructure routes.
+# Caddy forwards everything to loopback.
 add_caddy_routes:
-  # Caddy runs on host networking. wg-easy publishes its UI on loopback.
   - hostnames:
       - "vpn.co3d.eu"
     upstream: "127.0.0.1:51821"
+#  - hostnames:
+#      - "status.co3d.eu"
+#    upstream: "127.0.0.1:3002"
 
 add_vpn_gateway_wg_easy_init_host: "vpn.co3d.eu"
 
+# dynamic routes are registered per website by the deploy agent. 
 add_website_domain_suffixes:
   - co3d.eu
+# Reserve all permanent names so a website deploy cannot claim them.
 add_website_reserved_domains:
   - vpn.co3d.eu
   - status.co3d.eu
 
+# The backup host reaches this public gateway over SSH.
 add_website_backup_pull_host: "{{ dns_name }}"
+
+# Preserve the CI publish key across playbook runs. Rotate it deliberately.
 add_website_publish_key_rotate: false
+
+#add_vpn_client_overlay_ipv4: "10.13.0.15"
+#add_vpn_client_use_vpn_dns: false
+
+# Resolve VPN-only names through the VPN DNS servers without taking over
+# public DNS. The gateway still needs public DNS when the tunnel is down.
+#add_vpn_client_split_dns_domains:
+#  - "~vpn.lan"
+
+#add_admin_scripts_user: "root"
+#add_admin_scripts_group: "root"
+
+#add_restic_client_repositories:
+#  - name: "monitoring"
+#    path: "/opt/monitoring/backup"
+#    repository: "rest:http://{rest_username}:{rest_password}@backup.vpn.lan:8000/{rest_username}/monitoring"
+#    backup_pre_command: "/usr/local/sbin/monitoring-snapshot"
+#    backup_timer_on_calendar: "*-*-* 03:30:00"
+#    backup_timer_randomized_delay_sec: "15m"
+#    backup_schedule_enabled: true
+#
+#add_restic_client_host_extra_scripts:
+#  - name: "monitoring-restore"
+#    link_target: "/usr/local/sbin/monitoring-restore"
 
 # Optional: importing an existing wg-easy database.
 # It contains wireguard keys, so keep the file outside the repository.
@@ -48,10 +76,20 @@ add_website_publish_key_rotate: false
 # Optional: The password is only used on the first start when no `wg-easy.db` exists. Skip this when importing an existing database.
 # After setup, the playbook stops rendering the `INIT_*` variables.
 
-# Monitoring app (not deployed yet).
+# rackview authentication.
 add_monitoring_app_bootstrap_admin_emails: "lars@co3d.eu"
 
 # vault.yml:
 # add_vpn_gateway_wg_easy_init_password: "SECRET_VALUE_HERE"
+#
+# add_vpn_client_config: |
+#   SECRET_VALUE_HERE
+#
+# add_restic_client_repository_credentials:
+#   monitoring:
+#     rest_username: "SECRET_VALUE_HERE"
+#     rest_password: "SECRET_VALUE_HERE"
+#     repository_password: "SECRET_VALUE_HERE"
+#
 # add_monitoring_app_smtp_url: "SECRET_VALUE_HERE"
 # add_monitoring_app_kuma_api_key: "SECRET_VALUE_HERE"

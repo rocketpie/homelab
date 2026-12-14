@@ -1,15 +1,17 @@
 # Monitoring contracts
 
 Versioned JSON documents the app reads from `MONITORING_SNAPSHOT_DIR`. The app
-only checks `schemaVersion === 1`; the schemas here are the full contract and
-should be validated by the producer in CI.
+only checks `schemaVersion === 1`. The schema for `inventory.declared.json` is
+the full contract; the other schemas are deliberately not frozen yet and will
+follow the collectors that produce them. The producer validates JSON before
+publishing, and CI validates examples once a schema is fixed.
 
 | Document | Producer | Status |
 | --- | --- | --- |
 | `inventory.declared.json` | `add_monitoring` | implemented |
-| `inventory.observed.json` | Host collector | planned |
-| `backups.json` | Backup checker on `restic1` | planned |
-| `security.json` | Trivy scan | planned |
+| `inventory.observed.json` | Host collector | planned; schema deferred to producer |
+| `backups.json` | Backup checker on `restic1` | planned; schema deferred to producer |
+| `security.json` | Trivy scan / security collector | planned; schema deferred to producer |
 
 Rules:
 
@@ -19,6 +21,8 @@ Rules:
   not silently change the shape of version 1.
 - The declared inventory states intent; the observed inventory states reality.
   Never merge them into one document.
+- Do not freeze a schema ahead of the function; document it when the producer
+  is implemented and keep it versioned.
 
 Generation plan:
 [`context/llm/monitoring-inventory-export.md`](../../llm/monitoring-inventory-export.md).

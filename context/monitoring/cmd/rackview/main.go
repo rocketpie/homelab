@@ -13,11 +13,11 @@ import (
 	"syscall"
 	"time"
 
-	"homelab/monitoring/internal/app"
-	"homelab/monitoring/internal/config"
-	"homelab/monitoring/internal/kuma"
-	"homelab/monitoring/internal/mailer"
-	"homelab/monitoring/internal/store"
+	"homelab/rackview/internal/app"
+	"homelab/rackview/internal/config"
+	"homelab/rackview/internal/kuma"
+	"homelab/rackview/internal/mailer"
+	"homelab/rackview/internal/store"
 )
 
 func main() {
@@ -111,7 +111,7 @@ func serve() {
 
 	serverErrors := make(chan error, 1)
 	go func() {
-		logger.Info("monitoring app listening",
+		logger.Info("rackview listening",
 			"addr", server.Addr,
 			"public_url", cfg.PublicURL.String(),
 			"mail_mode", cfg.MailMode,
@@ -137,7 +137,7 @@ func serve() {
 }
 
 func usage() {
-	fmt.Fprint(os.Stdout, `usage: monitoring [serve]
+	fmt.Fprint(os.Stdout, `usage: rackview [serve]
 
 Runs the status.co3d.eu rack and blinkenlights web app.
 `)

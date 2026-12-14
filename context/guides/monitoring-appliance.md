@@ -10,9 +10,9 @@ Build a monitoring system that answers three questions about the homelab:
 
 
 ## What is there? 
-**App with Declared inventory** 
+**rackview with declared inventory**
 
-The App shows a virtual rack, with servers and components as mounted units.
+The `rackview` app shows a virtual rack, with servers and components as mounted units.
 Monitored heartbeats from Kuma are mapped on top as blinkenlights.
 
 `add_monitoring` generates an inventory export:
@@ -32,13 +32,16 @@ See [`context/llm/monitoring-inventory-export.md`](../llm/monitoring-inventory-e
 Kuma's job is to collect heartbeats from everything we want to ensure. 
 Like recent backups, and successful rclone syncs.
 
-it's also the alerting provider.
-
+It is also the alerting provider. E-mail from Kuma is the primary notification
+channel, and the SMTP relay must be reachable without the VPN. An optional
+authenticated Kuma webhook to loopback `rackview` can add app notifications,
+but it is additive and never in the alert path.
 
 ## Is it safe?
-**Undecided**
-
-SBOM, CVE, Updates -> TODO-monitoring.md
+Tracks actionable CVEs and pending updates with asset risk and exposure
+(hypervisor escape, public gateway RCE, backup/DNS integrity), plus reboot and
+update signals for major components. Current policy and sources are planned in
+[`context/TODO-monitoring.md`](../TODO-monitoring.md).
 
 
 ## Topology
@@ -48,14 +51,14 @@ public gateway (independent of the hypervisor, vpn connected)
 ┌─────────────────────────────────────────────────────────────┐
 │ monitoring appliance: Docker Compose project                │
 │      ├── Uptime Kuma (internal, notifications)              │
-│      ├── app (public UI + auth)                             │
+│      ├── rackview (public UI + auth)                        │
 │      └── snapshots (static inventory data)                  │
 │                                                             │
 │  data/                                                      │
 │    kuma/       SQLite, backed up                            │
 │    snapshots/  generated JSON (not backed up)               │
 └─────────────────────────────────────────────────────────────┘
-        │ public 443: status.co3d.eu -> app
+        │ public 443: status.co3d.eu -> rackview
         ▼
    users / phones
 

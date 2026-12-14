@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"homelab/monitoring/internal/store"
+	"homelab/rackview/internal/store"
 )
 
 type userResponse struct {

@@ -14,8 +14,8 @@ loopback-only, with persistent SQLite data, a consistent SQLite snapshot staging
 directory, and a working restic backup plus admin scripts/timer.
 See [`context/guides/monitoring-appliance.md`](guides/monitoring-appliance.md).
 
-The public app lives in [`context/monitoring/`](monitoring/README.md): a Go
-passwordless-auth web app that serves the `status.co3d.eu` rack view. Rack units
+The public app is `rackview`, living in [`context/monitoring/`](monitoring/README.md):
+a Go passwordless-auth web app that serves the `status.co3d.eu` rack view. Rack units
 come from the declared inventory; blinkenlights come from Kuma `/metrics`.
 Allowlist and session management are in the admin UI; there is no CLI. It builds
 as a single static binary. Caddy is configured to proxy `status.co3d.eu` to
@@ -142,7 +142,7 @@ Use `/metrics` for the future UI, not the public status-page JSON, unless the UI
 | --- | --- | --- |
 | Uptime Kuma | gateway appliance | Probes, push heartbeats, notifications, optional status page |
 | WireGuard sidecar | gateway appliance | Dedicated, toggleable peer; split tunnel to internal subnets |
-| App | gateway appliance | Public inventory/CVE UI and `/api/state`; reads Kuma locally |
+| rackview app | gateway appliance | Public inventory/CVE UI and `/api/state`; reads Kuma locally |
 | Inventory export | Ansible/CI | Declared hosts, roles, services, exposure, pinned versions |
 | Host collector | each managed host, systemd timer | Observed OS/kernel, containers and digests, ports, units, security updates, heartbeat |
 | Backup checker | `restic1` | Snapshot age, size, and count per repo; retention and rclone status |
@@ -167,6 +167,7 @@ Use `/metrics` for the future UI, not the public status-page JSON, unless the UI
 | Actionable CVE | Trivy | critical + fixed + public/VPN exposure immediate; new high daily |
 | Security updates pending | Host collector | > 0 for 7 days |
 | Reboot required | Host collector | > 7 days |
+| Major component update available | Update/feed check | behind latest security release |
 | Disk usage | Host collector | 80% warning, 90% critical |
 
 Run **two** backup rules:
@@ -194,9 +195,15 @@ inventory/export
 inventory/<host>
 security/trivy
 security/cve
+update/<host>/reboot
+update/<host>/security
+update/<component>
 ```
 
-Renaming a monitor means updating the UI mapping in the same change. A paired check can warn when a mapped monitor disappears from `/metrics`.
+The naming convention is canonical here and mirrored in
+[`context/monitoring/README.md`](monitoring/README.md). Renaming a monitor means
+updating the UI mapping in the same change. A paired check can warn when a
+mapped monitor disappears from `/metrics`.
 
 ## Data contracts
 
@@ -287,7 +294,11 @@ Trivy scans the **running digests** from the observed inventory, so no per-host 
 
 ## Alerting and dead-man
 
-- One primary notification channel: ntfy, Telegram, or email.
+- **Primary channel: e-mail from Uptime Kuma**, using an SMTP relay reachable
+  without the VPN.
+- Optional additive app notification: Kuma webhook to loopback-only,
+  authenticated `rackview`. It must not be in the alert path; if `rackview` is
+  down or rejects a delivery, Kuma mail still fires.
 - Include the outcome and last successful timestamp in the message.
 - Use Kuma maintenance windows for planned work.
 - Keep one alert path. If CVE volume later demands grouping, dedupe, or inhibition, add Prometheus/Alertmanager then; do not run both from day one.
@@ -316,10 +327,97 @@ Trivy scans the **running digests** from the observed inventory, so no per-host 
 
 ### Phase 0 - Decisions and contracts
 
-- [ ] Confirm the appliance host, notification channel, and whether Prometheus is in or out for the first cut.
-- [ ] Freeze the monitor naming convention and publish it in `context/`.
-- [ ] Define the JSON schemas for declared inventory, observed inventory, backups, and security.
-- [ ] Define the CVE relevance policy: severity floor, fixed-only, exposure weighting, allowlist with expiry.
+- [x] Confirm the appliance host, notification channel, and whether Prometheus is in or out for the first cut.
+- [x] Freeze the monitor naming convention and publish it in `context/`.
+- [x] Define the JSON schemas for declared inventory, observed inventory, backups, and security.
+- [x] Define the CVE relevance policy: severity floor, fixed-only, exposure weighting, allowlist with expiry.
+
+**Host**
+
+- The appliance lives on the public gateway host(s) in the `monitoring` group.
+  It stays independent of the hypervisor and home network so it can observe outages there.
+- Prometheus is out of the first cut; Kuma stays the only alert path.
+- The Compose project and host directory stay `monitoring` /
+  `/opt/monitoring`. The stack is called the monitoring appliance.
+- The Go app is **`rackview`**, declared-inventory
+  service and public surface `https://status.co3d.eu`.
+- Appliance-level names keep the `monitoring` prefix (`MONITORING_*` env vars,
+  `/opt/monitoring`, `monitoring-snapshot`, `monitoring-restore`).
+
+**Notifications**
+
+- Primary channel: e-mail sent by Uptime Kuma. It carries up/down, heartbeat,
+  and freshness alerts. The SMTP relay must be reachable without the VPN.
+- Optional additive app notification: Kuma webhook to loopback-only,
+  authenticated `rackview` using a shared secret from the host vault. It is
+  not in the alert path: if `rackview` is down, slow, or rejects the delivery,
+  Kuma still sends mail. Duplicate or out-of-order deliveries are idempotent.
+  Deferred until the app service is deployed; no webhook route exists yet.
+
+**Contract policy**
+
+The JSON contracts are not frozen ahead of their producers.
+`inventory.observed.json`, `backups.json`, and `security.json` follow the shape
+their collectors and consumers need, and get documented/versioned when the
+producer exists. `inventory.declared.json` already has a schema and stays as-is.
+
+Rules for every contract:
+
+- Standalone document, versioned with `schemaVersion: 1`; a shape change means
+  a version bump and matching consumer change.
+- No secrets, vault values, credential-bearing repository URLs, or unnecessary
+  IP addresses.
+- Declared intent and observed reality stay separate documents.
+- The producer validates JSON before publishing; examples get CI validation
+  once a schema is fixed. A consumer rejects unsupported versions.
+
+**CVE and update policy**
+
+Risk is weighted by asset role and exposure, not raw CVSS alone.
+
+| Asset | Priority concerns |
+| --- | --- |
+| Proxmox / hypervisor | Container or VM escape, host kernel/driver, virtualization daemon compromise |
+| Public gateway | RCE, auth bypass, path traversal, TLS/proxy request handling; Caddy, wg-easy, nginx, `rackview`, loopback Kuma |
+| Docker / application hosts | RCE reachable from app exposure, container escape, data/secret disclosure, auth bypass |
+| Backup, DNS, admin | Credential/backup integrity, repository tampering, DNS poisoning, RCE |
+| Everything else | Severity plus exposure (`public` > `vpn` > `internal`) |
+
+- Fixed versions are actionable by default. No-fix findings escalate only for
+  a high-risk asset or active exploitation, with a compensating control and
+  review date.
+- Critical/High with a fix and public or VPN exposure is immediate;
+  internal-only and lower severity are batched.
+- Allowlist entries name the finding/package, reason, owner, and expiry; expired
+  entries re-alert. No permanent blanket ignores.
+- Keep `firstSeen` to separate new findings from standing noise.
+- Track concrete operational signals separately from CVEs: reboot required
+  > 7 days, pending security updates > 7 days, and declared major components
+  behind the latest security release (wg-easy, Caddy, nginx, Uptime Kuma,
+  `rackview`, Immich, Paperless, restic/rest-server, rclone, base OS, primary
+  runtime/npm production dependencies).
+- First collector can use apt/Ubuntu security state, reboot flags, and Trivy
+  against observed image digests; vendor feed checks cover components scanners
+  cannot see.
+
+**Publisher advisory and release sources**
+
+Feeds feed the update/security check; they are not a second alert channel.
+Prefer a machine-readable advisory/release feed, fall back to the official
+advisory page.
+
+| Component | Publisher source |
+| --- | --- |
+| Caddy | GitHub Security Advisories `https://github.com/caddyserver/caddy/security/advisories`; security fixes also in GitHub Releases (`https://github.com/caddyserver/caddy/releases.atom`); Go module advisories via OSV (`github.com/caddyserver/caddy/v2`). No separate Caddy security mailing list. |
+| nginx | Official advisories `https://nginx.org/en/security_advisories.html` (CVE and fixed versions per branch). Old mailing lists retired in 2025; GitHub repo has no published advisories. |
+| wg-easy | GitHub Releases `https://github.com/wg-easy/wg-easy/releases` and Security Advisories `https://github.com/wg-easy/wg-easy/security/advisories`; also in GitHub Advisory Database/OSV. |
+| Uptime Kuma | GitHub Releases `https://github.com/louislam/uptime-kuma/releases` and Security Advisories `https://github.com/louislam/uptime-kuma/security/advisories`; release notes call out security fixes. |
+| Immich | GitHub Security Advisories `https://github.com/immich-app/immich/security/advisories` and Releases. |
+| Paperless-ngx | GitHub Security Advisories `https://github.com/paperless-ngx/paperless-ngx/security/advisories` and Releases. |
+| `rackview` Go modules | `govulncheck` / OSV against `go.mod` and `go.sum`; Go security releases for the pinned toolchain. |
+| Kuma bundled npm deps | Container SBOM plus OSV/GitHub Advisory Database; subscribe only to primary runtime packages, not every transitive package. |
+| Host OS / packages | Ubuntu security notices and apt security updates; Trivy rootfs/package scan where practical. |
+| Container images | Trivy scan of running digests from `inventory.observed.json` (OSV/GHSA/NVD data). |
 
 ### Phase 1 - Gateway appliance and Kuma base
 
@@ -387,6 +485,7 @@ Trivy scans the **running digests** from the observed inventory, so no per-host 
 - [ ] Scan the host rootfs where practical, or use pending security updates as the host-package signal.
 - [ ] Publish `security.json` with first-seen timestamps and fixed versions.
 - [ ] Add the relevance policy and allowlist.
+- [ ] Add concrete operational signals: reboot required, pending security updates, and major component update drift using publisher advisory/release feeds from the Phase 0 decision record.
 - [ ] Add SBOM retention and a query path for "which components use nginx?"
 
 ### Phase 7 - Optional history
@@ -439,8 +538,6 @@ Trivy scans the **running digests** from the observed inventory, so no per-host 
 
 | Decision | Recommendation |
 | --- | --- |
-| Notification channel | ntfy for simplicity; Telegram or email if already watched |
-| CVE policy | Fixed-only by default; critical + public/VPN escalates; allowlist with expiry |
 | Internal reachability | Push-first from hosts; active probes only with a narrow firewall allowlist |
 | Artifact retention | Define a limit for JSON and SBOMs before enabling Trivy |
 
