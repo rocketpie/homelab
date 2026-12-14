@@ -24,8 +24,8 @@ identity only. The declared-inventory contract and export plan live in
 [`context/monitoring/contracts/`](monitoring/contracts/README.md) and
 [`context/llm/monitoring-inventory-export.md`](llm/monitoring-inventory-export.md).
 `add_monitoring` generates the declared inventory on every monitoring host from
-the existing inventory, group membership, role defaults, host overrides, and DNS
-records. There is no separate declaration map. The JSON is written to
+`monitoring` metadata per managed host in `inventory/hosts.yml` and DNS records
+for unmanaged hosts. The JSON is written to
 `/opt/monitoring/data/snapshots/inventory.declared.json`; it is regenerated on
 deployment and is not backed up or restored.
 
@@ -57,7 +57,7 @@ The repository is a build specification and a statement of readiness. It is not 
 
 | Plane | Source | Question answered |
 | --- | --- | --- |
-| Declared inventory | `inventory/`, role defaults, playbooks | What exists, what it is capable of, what exposure and pins are intended? |
+| Declared inventory | `inventory/`, playbooks | What exists, what role/exposure/services are intended? |
 | Observed state | Collectors, probes, pushes | What is running, armed, reachable, fresh, or vulnerable right now? |
 
 `dockerhost2/host.yml` declares `backup_schedule_enabled: false` while the production timers are active. That is **not drift**. The repo describes readiness; production is operating. Backup monitoring must use the observed snapshot age, not the repo flag.
@@ -143,7 +143,7 @@ Use `/metrics` for the future UI, not the public status-page JSON, unless the UI
 | Uptime Kuma | gateway appliance | Probes, push heartbeats, notifications, optional status page |
 | WireGuard sidecar | gateway appliance | Dedicated, toggleable peer; split tunnel to internal subnets |
 | rackview app | gateway appliance | Public inventory/CVE UI and `/api/state`; reads Kuma locally |
-| Inventory export | Ansible/CI | Declared hosts, roles, services, exposure, pinned versions |
+| Inventory export | Ansible/CI | Declared hosts, roles, services, exposure |
 | Host collector | each managed host, systemd timer | Observed OS/kernel, containers and digests, ports, units, security updates, heartbeat |
 | Backup checker | `restic1` | Snapshot age, size, and count per repo; retention and rclone status |
 | Trivy scanner | gateway appliance (scheduled) | Scan running image digests and host rootfs; CVE summary plus SBOM artifacts |
@@ -212,7 +212,7 @@ Keep these boring and versioned. No secrets, no credential-bearing repository UR
 ```json
 // inventory.declared.json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "generatedAt": "...",
   "commit": "...",
   "hosts": [
@@ -220,8 +220,8 @@ Keep these boring and versioned. No secrets, no credential-bearing repository UR
       "id": "dockerhost2",
       "role": "docker",
       "exposure": "vpn",
-      "services": ["immich", "paperless"],
-      "declaredImages": { "immich-server": "v3" }
+      "managed": true,
+      "services": ["immich", "paperless"]
     }
   ]
 }
@@ -359,12 +359,14 @@ Trivy scans the **running digests** from the observed inventory, so no per-host 
 The JSON contracts are not frozen ahead of their producers.
 `inventory.observed.json`, `backups.json`, and `security.json` follow the shape
 their collectors and consumers need, and get documented/versioned when the
-producer exists. `inventory.declared.json` already has a schema and stays as-is.
+producer exists. `inventory.declared.json` already has a schema; image and
+package versions are observed/SBOM data, not part of it.
 
 Rules for every contract:
 
-- Standalone document, versioned with `schemaVersion: 1`; a shape change means
-  a version bump and matching consumer change.
+- Standalone document, versioned with `schemaVersion`; a shape change means a
+  version bump and matching consumer change (`inventory.declared` is currently
+  version 2).
 - No secrets, vault values, credential-bearing repository URLs, or unnecessary
   IP addresses.
 - Declared intent and observed reality stay separate documents.
@@ -466,9 +468,8 @@ advisory page.
 - [x] Define the `inventory.declared.json` contract and the export plan; see
       [`context/monitoring/contracts/`](monitoring/contracts/README.md) and
       [`context/llm/monitoring-inventory-export.md`](llm/monitoring-inventory-export.md).
-- [x] Generate the declared inventory during `add_monitoring` from the existing
-      inventory, group membership, role defaults, host overrides, and DNS
-      records; no separate declaration map.
+- [x] Generate the declared inventory during `add_monitoring` from
+      `monitoring` metadata in `inventory/hosts.yml` and DNS records.
 - [x] Publish `inventory.declared.json` into the app snapshot directory.
       It is regenerated on every deployment and deliberately not backed up or
       restored.

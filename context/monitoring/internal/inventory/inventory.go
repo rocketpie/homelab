@@ -17,13 +17,11 @@ type Declared struct {
 }
 
 type Host struct {
-	ID               string            `json:"id"`
-	Role             string            `json:"role"`
-	Exposure         string            `json:"exposure"`
-	Managed          bool              `json:"managed"`
-	Services         []string          `json:"services"`
-	DeclaredImages   map[string]string `json:"declaredImages"`
-	DeclaredVersions map[string]string `json:"declaredVersions"`
+	ID       string   `json:"id"`
+	Role     string   `json:"role"`
+	Exposure string   `json:"exposure"`
+	Managed  bool     `json:"managed"`
+	Services []string `json:"services"`
 }
 
 func Parse(raw json.RawMessage) (Declared, error) {
@@ -35,7 +33,7 @@ func Parse(raw json.RawMessage) (Declared, error) {
 	if err := json.Unmarshal(raw, &declared); err != nil {
 		return Declared{}, fmt.Errorf("parse declared inventory: %w", err)
 	}
-	if declared.SchemaVersion != 1 {
+	if declared.SchemaVersion != 2 {
 		return Declared{}, fmt.Errorf("unsupported inventory schema version %d", declared.SchemaVersion)
 	}
 	return declared, nil

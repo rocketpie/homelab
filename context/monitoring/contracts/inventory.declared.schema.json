@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://homelab.local/monitoring/inventory.declared.schema.json",
   "title": "Declared inventory",
-  "description": "What the repository intends to exist. Never contains secrets, credentials, or unnecessary IP addresses.",
+  "description": "What the repository intends to exist. Never contains secrets, credentials, or unnecessary IP addresses. Image and package versions belong in observed inventory/SBOM.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "generatedAt", "commit", "hosts"],
   "properties": {
     "schemaVersion": {
-      "const": 1
+      "const": 2
     },
     "generatedAt": {
       "type": "string",
@@ -34,8 +34,7 @@
         "role",
         "exposure",
         "managed",
-        "services",
-        "declaredImages"
+        "services"
       ],
       "properties": {
         "id": {
@@ -62,22 +61,6 @@
             "minLength": 1
           },
           "uniqueItems": true
-        },
-        "declaredImages": {
-          "type": "object",
-          "description": "Container image references as declared, including tags or digests. Observed digests belong in inventory.observed.json.",
-          "additionalProperties": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "declaredVersions": {
-          "type": "object",
-          "description": "Non-container software versions, for example a host package or a source build.",
-          "additionalProperties": {
-            "type": "string",
-            "minLength": 1
-          }
         }
       }
     }

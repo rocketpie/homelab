@@ -1,10 +1,11 @@
 # Monitoring contracts
 
 Versioned JSON documents the app reads from `MONITORING_SNAPSHOT_DIR`. The app
-only checks `schemaVersion === 1`. The schema for `inventory.declared.json` is
-the full contract; the other schemas are deliberately not frozen yet and will
-follow the collectors that produce them. The producer validates JSON before
-publishing, and CI validates examples once a schema is fixed.
+checks the supported `schemaVersion` for each document. The schema for
+`inventory.declared.json` is the full contract (currently version 2); the other
+schemas are deliberately not frozen yet and will follow the collectors that
+produce them. The producer validates JSON before publishing, and CI validates
+examples once a schema is fixed.
 
 | Document | Producer | Status |
 | --- | --- | --- |

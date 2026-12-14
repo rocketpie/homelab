@@ -653,7 +653,7 @@ func TestRackJoinsDeclaredInventoryAndKuma(t *testing.T) {
 		t.Fatal(err)
 	}
 	declared := `{
-	  "schemaVersion": 1,
+	  "schemaVersion": 2,
 	  "generatedAt": "2026-12-13T20:00:00Z",
 	  "commit": "6454dbb",
 	  "hosts": [
@@ -662,18 +662,14 @@ func TestRackJoinsDeclaredInventoryAndKuma(t *testing.T) {
 	      "role": "gateway",
 	      "exposure": "public",
 	      "managed": true,
-	      "services": ["caddy", "uptime-kuma"],
-	      "declaredImages": {},
-	      "declaredVersions": {}
+	      "services": ["caddy", "uptime-kuma"]
 	    },
 	    {
 	      "id": "james",
 	      "role": "unmanaged",
 	      "exposure": "internal",
 	      "managed": false,
-	      "services": ["grafana"],
-	      "declaredImages": {},
-	      "declaredVersions": {}
+	      "services": ["grafana"]
 	    }
 	  ]
 	}`

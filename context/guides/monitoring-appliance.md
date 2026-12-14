@@ -18,8 +18,10 @@ Monitored heartbeats from Kuma are mapped on top as blinkenlights.
 `add_monitoring` generates an inventory export:
 `/opt/monitoring/data/snapshots/inventory.declared.json`. 
 
-Hosts come from the inventory, services and exposure from group membership, 
-and DNS-only hosts from the DNS records.
+Hosts come from the inventory, with role, exposure, and services declared on
+each host in `inventory/hosts.yml`; DNS-only hosts come from the DNS records.
+Image and package versions belong to the observed inventory/SBOM, not this
+declaration.
 
 It is written with `0644` files under a `0755` directory so the app can read it.
 It is regenerated on every deployment and is not part of backup or restore. 

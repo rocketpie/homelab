@@ -1,97 +1,12 @@
-{% set group_services = {
-  'docker': ['docker'],
-  'paperless': ['paperless'],
-  'immich': ['immich'],
-  'monitoring': ['rackview', 'uptime-kuma'],
-  'website': ['caddy', 'website'],
-  'vpn_gateway': ['vpn-gateway'],
-  'restic_server': ['restic-server'],
-  'restic_client': ['restic-client'],
-  'unbound': ['dns-resolver'],
-  'kea': ['dhcp'],
-  'ansible_execution': ['ansible-execution'],
-  'proxmox': ['proxmox'],
-  'ubuntu_auto_update': ['automatic-updates']
-} %}
 {% set inventory = namespace(hosts=[]) %}
 {% for host in groups['all'] | difference(['localhost']) | sort %}
-{%   set host_groups = hostvars[host].group_names | default([]) %}
-{%   set services = [] %}
-{%   for group in host_groups %}
-{%     for service in group_services.get(group, []) %}
-{%       set _ = services.append(service) %}
-{%     endfor %}
-{%   endfor %}
-{%   set role = 'server' %}
-{%   if 'website' in host_groups or 'vpn_gateway' in host_groups %}
-{%     set role = 'gateway' %}
-{%   elif 'restic_server' in host_groups %}
-{%     set role = 'backup' %}
-{%   elif 'ansible_execution' in host_groups %}
-{%     set role = 'admin' %}
-{%   elif 'proxmox' in host_groups %}
-{%     set role = 'proxmox' %}
-{%   elif 'docker' in host_groups %}
-{%     set role = 'docker' %}
-{%   elif 'unbound' in host_groups or 'kea' in host_groups %}
-{%     set role = 'dns' %}
-{%   endif %}
-{%   set exposure = 'vpn' %}
-{%   if 'website' in host_groups or 'vpn_gateway' in host_groups %}
-{%     set exposure = 'public' %}
-{%   elif 'proxmox' in host_groups or 'unbound' in host_groups or 'kea' in host_groups %}
-{%     set exposure = 'internal' %}
-{%   endif %}
-{%   set images = {} %}
-{%   set versions = {} %}
-{%   if 'website' in host_groups %}
-{%     set _ = images.update({'caddy': hostvars[host].add_caddy_image | default(monitoring_defaults_add_caddy.add_caddy_image)}) %}
-{%   endif %}
-{%   if 'monitoring' in host_groups %}
-{%     set _ = images.update({'uptime-kuma': hostvars[host].add_monitoring_kuma_image | default(monitoring_defaults_add_monitoring.add_monitoring_kuma_image)}) %}
-{%     set _ = versions.update({'rackview': hostvars[host].add_monitoring_app_version | default(monitoring_defaults_add_monitoring.add_monitoring_app_version)}) %}
-{%   endif %}
-{%   if 'vpn_gateway' in host_groups %}
-{%     set _ = images.update({'wg-easy': hostvars[host].add_vpn_gateway_wg_easy_image | default(monitoring_defaults_add_vpn_gateway.add_vpn_gateway_wg_easy_image)}) %}
-{%   endif %}
-{%   if 'immich' in host_groups %}
-{%     set immich_version = hostvars[host].add_immich_version | default(monitoring_defaults_add_immich.add_immich_version) %}
-{%     set immich_server = hostvars[host].add_immich_server_image | default(monitoring_defaults_add_immich.add_immich_server_image) %}
-{%     set immich_ml = hostvars[host].add_immich_machine_learning_image | default(monitoring_defaults_add_immich.add_immich_machine_learning_image) %}
-{%     set _ = images.update({
-      'immich-server': immich_server | replace('${IMMICH_VERSION:-release}', immich_version),
-      'immich-machine-learning': immich_ml | replace('${IMMICH_VERSION:-release}', immich_version),
-      'immich-valkey': hostvars[host].add_immich_redis_image | default(monitoring_defaults_add_immich.add_immich_redis_image),
-      'immich-postgres': hostvars[host].add_immich_postgres_image | default(monitoring_defaults_add_immich.add_immich_postgres_image)
-    }) %}
-{%   endif %}
-{%   if 'paperless' in host_groups %}
-{%     set _ = images.update({
-      'paperless-ngx': hostvars[host].add_paperless_image | default(monitoring_defaults_add_paperless.add_paperless_image),
-      'paperless-postgres': hostvars[host].add_paperless_postgres_image | default(monitoring_defaults_add_paperless.add_paperless_postgres_image),
-      'paperless-redis': hostvars[host].add_paperless_redis_image | default(monitoring_defaults_add_paperless.add_paperless_redis_image),
-      'paperless-gotenberg': hostvars[host].add_paperless_gotenberg_image | default(monitoring_defaults_add_paperless.add_paperless_gotenberg_image),
-      'paperless-tika': hostvars[host].add_paperless_tika_image | default(monitoring_defaults_add_paperless.add_paperless_tika_image)
-    }) %}
-{%   endif %}
-{%   if 'restic_server' in host_groups %}
-{%     set _ = versions.update({'rest-server': hostvars[host].add_restic_server_version | default(monitoring_defaults_add_restic_server.add_restic_server_version)}) %}
-{%   endif %}
-{%   if hostvars[host].add_rclone_source_path is defined or 'restic_server' in host_groups %}
-{%     set _ = services.append('rclone') %}
-{%     set _ = versions.update({'rclone': hostvars[host].add_rclone_version | default(monitoring_defaults_add_rclone.add_rclone_version)}) %}
-{%   endif %}
-{%   if hostvars[host].add_restic_retention_repositories is defined %}
-{%     set _ = services.append('restic-retention') %}
-{%   endif %}
+{%   set declared = hostvars[host].monitoring %}
 {%   set _ = inventory.hosts.append({
     'id': host,
-    'role': role,
-    'exposure': exposure,
+    'role': declared.role,
+    'exposure': declared.exposure,
     'managed': true,
-    'services': services | sort | unique,
-    'declaredImages': images,
-    'declaredVersions': versions
+    'services': declared.services | sort | unique
   }) %}
 {% endfor %}
 {% set managed_aliases = [] %}
@@ -131,13 +46,11 @@
     'role': 'unmanaged',
     'exposure': 'internal',
     'managed': false,
-    'services': item.services | sort | unique,
-    'declaredImages': {},
-    'declaredVersions': {}
+    'services': item.services | sort | unique
   }) %}
 {% endfor %}
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "generatedAt": {{ now(utc=true).strftime('%Y-%m-%dT%H:%M:%SZ') | to_json }},
   "commit": {{ add_monitoring_inventory_commit_id | to_json }},
   "hosts": {{ inventory.hosts | sort(attribute='id') | to_nice_json(indent=2) }}

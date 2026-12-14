@@ -50,27 +50,20 @@
   tags:
     - monitoring_inventory
 
-- name: Load role defaults used by the declared inventory
-  ansible.builtin.include_vars:
-    file: "{{ playbook_dir }}/roles/{{ item }}/defaults/main.yml"
-    name: "monitoring_defaults_{{ item }}"
-  loop: "{{ add_monitoring_export_roles }}"
-  loop_control:
-    label: "{{ item }}"
-  tags:
-    - monitoring_inventory
-
-- name: Validate declared inventory inputs
+- name: Validate declared host metadata
   ansible.builtin.assert:
     that:
       - groups['monitoring'] | default([]) | length > 0
-      - monitoring_defaults_add_caddy.add_caddy_image is defined
-      - monitoring_defaults_add_monitoring.add_monitoring_kuma_image is defined
-      - monitoring_defaults_add_immich.add_immich_version is defined
-      - monitoring_defaults_add_restic_server.add_restic_server_version is defined
+      - hostvars[item].monitoring is defined
+      - hostvars[item].monitoring.role is defined
+      - hostvars[item].monitoring.exposure is defined
+      - hostvars[item].monitoring.services is defined
     fail_msg: >-
-      The declared inventory requires the monitoring group and the service
-      role defaults used for image and version pins.
+      Every managed host needs monitoring in inventory/hosts.yml with role,
+      exposure, and services.
+  loop: "{{ groups['all'] | difference(['localhost']) | sort }}"
+  loop_control:
+    label: "{{ item }}"
   tags:
     - monitoring_inventory
 
