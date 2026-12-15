@@ -19,9 +19,13 @@ Monitored heartbeats from Kuma are mapped on top as blinkenlights.
 `/opt/monitoring/data/snapshots/inventory.declared.json`. 
 
 Hosts come from `inventory/hosts.yml`, with role and services declared on each
-host; unmanaged hosts are in the `unmanaged` group, and exposure is derived from
-gateway role or an overlay IP. Image and package versions belong to the observed
-inventory/SBOM, not this declaration.
+host; unmanaged hosts are in the `unmanaged` group. The primary function of
+`role` is display and risk classification: rackview uses it for unit
+ordering and label fallback. It does
+not select Ansible roles or playbooks. Exposure is derived from the network
+shape: no non-VPN address → `public`, local address + `network['vpn.lan']` →
+`vpn`, local address only → `internal`. Image and package versions belong to the
+observed inventory/SBOM, not this declaration.
 
 It is written with `0644` files under a `0755` directory so the app can read it.
 It is regenerated on every deployment and is not part of backup or restore. 

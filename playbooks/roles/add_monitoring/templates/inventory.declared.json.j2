@@ -2,11 +2,21 @@
 {% set inventory = namespace(hosts=[]) %}
 {% for host in groups['all'] | difference(['localhost']) | sort %}
 {%   set declared = hostvars[host].monitoring %}
-{%   set exposure = 'internal' %}
-{%   if declared.role == 'gateway' %}
-{%     set exposure = 'public' %}
-{%   elif (hostvars[host].network | default({}))['vpn.lan'] | default('') | string | trim | length > 0 %}
-{%     set exposure = 'vpn' %}
+{%   set network = hostvars[host].network | default({}) %}
+{%   set has_local_address = namespace(value=false) %}
+{%   for suffix, address in network.items() %}
+{%     if suffix != 'vpn.lan' and address | default('') | string | trim | length > 0 %}
+{%       set has_local_address.value = true %}
+{%     endif %}
+{%   endfor %}
+{%   set has_vpn_address = network['vpn.lan'] | default('') | string | trim | length > 0 %}
+{%   set exposure = 'public' %}
+{%   if has_local_address.value %}
+{%     if has_vpn_address %}
+{%       set exposure = 'vpn' %}
+{%     else %}
+{%       set exposure = 'internal' %}
+{%     endif %}
 {%   endif %}
 {%   set _ = inventory.hosts.append({
     'id': host,

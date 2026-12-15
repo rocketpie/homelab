@@ -25,8 +25,8 @@ identity only. The declared-inventory contract and export plan live in
 [`context/llm/monitoring-inventory-export.md`](llm/monitoring-inventory-export.md).
 `add_monitoring` generates the declared inventory on every monitoring host from
 `monitoring` metadata on each host in `inventory/hosts.yml` (role and services;
-exposure derives from gateway role or presence of an overlay IP, and `managed`
-is false for the `unmanaged` group). The JSON is written to
+exposure derives from the network shape, not role, and `managed` is false for
+the `unmanaged` group). The JSON is written to
 `/opt/monitoring/data/snapshots/inventory.declared.json`; it is regenerated on
 deployment and is not backed up or restored.
 
@@ -471,8 +471,9 @@ advisory page.
       [`context/llm/monitoring-inventory-export.md`](llm/monitoring-inventory-export.md).
 - [x] Generate the declared inventory during `add_monitoring` from
       `monitoring` metadata in `inventory/hosts.yml`, with exposure derived
-      from gateway role or overlay IP and unmanaged status from the
-      `unmanaged` group.
+      from the network shape and unmanaged status from the `unmanaged` group.
+- [ ] Consider declaring public `co3d.eu` network info in `hosts.yml` instead of
+      inferring public exposure from the absence of a non-VPN network address.
 - [x] Publish `inventory.declared.json` into the app snapshot directory.
       It is regenerated on every deployment and deliberately not backed up or
       restored.
@@ -489,6 +490,7 @@ advisory page.
 - [ ] Scan the host rootfs where practical, or use pending security updates as the host-package signal.
 - [ ] Publish `security.json` with first-seen timestamps and fixed versions.
 - [ ] Add the relevance policy and allowlist.
+- [ ] Weight findings by asset role and exposure.
 - [ ] Add concrete operational signals: reboot required, pending security updates, and major component update drift using publisher advisory/release feeds from the Phase 0 decision record.
 - [ ] Add SBOM retention and a query path for "which components use nginx?"
 
@@ -506,6 +508,7 @@ advisory page.
       Design: [`context/monitoring/docs/authorization.md`](monitoring/docs/authorization.md).
 - [x] Make the app the `status.co3d.eu` rack view: rack units from declared
       inventory, blinkenlights from Kuma `/metrics`.
+- [ ] Derive rackview display types from role (router, server, storage, etc.).
 - [x] Keep the app out of the monitoring data path: it only reads the JSON
       contracts and Kuma metrics, and never writes Kuma state.
 - [x] Remove the CLI; allowlist and session management are in the admin web UI.

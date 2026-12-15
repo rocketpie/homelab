@@ -13,6 +13,10 @@
   is there a way in wg-easy to do this profile-based or the like?
   dns only for road-warrior clients?
 
+- monitoring exposure: no lan → public; lan + vpn.lan → vpn; lan only → internal. 
+  relies on public gateways not having a LAN address.
+  => we could add publich (incl. co3d.eu) network ips, derive exposure and update the public dns using that.
+
 # long-term docker image update strategy?
 - go
     .devcontainer/Dockerfile: ARG GO_VERSION=1.27.5

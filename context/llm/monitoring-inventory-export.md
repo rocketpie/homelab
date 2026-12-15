@@ -42,16 +42,29 @@ The export reads:
 | Host list | `groups['all']` from `inventory/hosts.yml`, excluding the controller |
 | Role, services | `monitoring` on each host in `inventory/hosts.yml` |
 | Managed flag | False when the host is in the `unmanaged` group |
-| Exposure | Derived: `gateway` role → `public`; otherwise a non-empty `network['vpn.lan']` → `vpn`; otherwise `internal` |
+| Exposure | Derived from `network`: no non-VPN address → `public`; local address + `network['vpn.lan']` → `vpn`; local address only → `internal` |
 | Commit | `git rev-parse HEAD` on the controller |
 | Generated time | controller time at render, UTC |
 
 All homelab hosts, including unmanaged ones, live in `inventory/hosts.yml`.
 `ansible_host` is the connection name; `network` maps DNS suffixes to IPv4
 addresses (`lan`, `vpn.lan`, etc.). Role and service list are facts about the
-declared host, so they live in the same host entry. Exposure follows
-reachability: public gateways by role, VPN when `network['vpn.lan']` exists,
-internal otherwise.
+declared host, so they live in the same host entry.
+
+Exposure follows the network shape: a host without a non-VPN address is
+`public`; a host with a local address and `network['vpn.lan']` is `vpn`; a host
+with only a local address is `internal`. Public gateways intentionally have no
+local `lan`/`pxe.lan` address. `role` does not affect exposure.
+
+### Role semantics
+
+The host `role` is a single primary classification for display and risk
+classification. In the current rackview it provides unit ordering and the label
+fallback when a host has no services. It is not used to decide
+which Ansible roles or playbooks run; those come from host groups and playbooks.
+
+`services` is the multi-valued list of monitored units. Each entry maps to the
+Uptime Kuma monitor contract `host/<id>/<service>`.
 
 ## Derivation rules
 
@@ -59,8 +72,8 @@ internal otherwise.
 
 - Every host in `groups['all']`, excluding `localhost`, must have `monitoring`
   with `role` and `services`.
-- Exposure: `public` for `gateway` role, `vpn` when
-  `network['vpn.lan']` is set, otherwise `internal`.
+- Exposure: `public` when no non-VPN network address is set, `vpn` when a local
+  address and `network['vpn.lan']` are set, otherwise `internal`.
 - Hosts in the `unmanaged` group get `managed: false`; the rest get
   `managed: true`. Unmanaged hosts still declare role, services, local IP, and
   optional overlay IP in `inventory/hosts.yml`.
