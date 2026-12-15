@@ -31,7 +31,7 @@ Changing `autoinstall_*` values only affects future autoinstall renders by itsel
 ## What it updates
 
 - rewrites `/etc/netplan/50-cloud-init.yaml`
-- keeps the host's static `ansible_host` address
+- keeps the host's static `network.lan` address
 - reapplies the shared gateway, prefix, and nameserver values from `inventory/group_vars/all/autoinstall.yml`
 - reapplies the vaulted WireGuard client config when `add_vpn_client_config` is
   present for the host

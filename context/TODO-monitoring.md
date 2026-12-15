@@ -24,8 +24,9 @@ identity only. The declared-inventory contract and export plan live in
 [`context/monitoring/contracts/`](monitoring/contracts/README.md) and
 [`context/llm/monitoring-inventory-export.md`](llm/monitoring-inventory-export.md).
 `add_monitoring` generates the declared inventory on every monitoring host from
-`monitoring` metadata per managed host in `inventory/hosts.yml` and DNS records
-for unmanaged hosts. The JSON is written to
+`monitoring` metadata on each host in `inventory/hosts.yml` (role and services;
+exposure derives from gateway role or presence of an overlay IP, and `managed`
+is false for the `unmanaged` group). The JSON is written to
 `/opt/monitoring/data/snapshots/inventory.declared.json`; it is regenerated on
 deployment and is not backed up or restored.
 
@@ -57,7 +58,7 @@ The repository is a build specification and a statement of readiness. It is not 
 
 | Plane | Source | Question answered |
 | --- | --- | --- |
-| Declared inventory | `inventory/`, playbooks | What exists, what role/exposure/services are intended? |
+| Declared inventory | `inventory/`, playbooks | What exists, what role/services are intended, and what is its derived exposure? |
 | Observed state | Collectors, probes, pushes | What is running, armed, reachable, fresh, or vulnerable right now? |
 
 `dockerhost2/host.yml` declares `backup_schedule_enabled: false` while the production timers are active. That is **not drift**. The repo describes readiness; production is operating. Backup monitoring must use the observed snapshot age, not the repo flag.
@@ -317,7 +318,7 @@ Trivy scans the **running digests** from the observed inventory, so no per-host 
 
 ## Existing gaps to resolve
 
-- **DNS-only hosts:** `inventory/group_vars/all/dns.yml` references addresses that are not in `inventory/hosts.yml` (for example `dockerhost1`, `backup2`, and the `james`/`grafana` host). Add them to the inventory as managed or explicitly unmanaged, and probe them either way. This is the blind spot that makes "which components use nginx?" hard to answer.
+- **Unmanaged hosts:** `dockerhost1`, `backup2`, and `james` now live in the `unmanaged` group in `inventory/hosts.yml` with their local and VPN addresses. Probe them as unmanaged hosts. `autoinstall-seed` remains a non-host DNS-only name.
 - **Existing observability:** `grafana.lan` and an InfluxDB restic repo suggest a host outside this repo. Determine whether it is usable before deploying a duplicate stack, and bring it into the inventory.
 - **Reusable host facts:** `host-status` and `/var/lib/homelab/deploy-history.yml` already provide systemd and deployment context. The host collector should reuse them rather than invent a parallel model.
 - **Restic server metrics:** `add_restic_server_prometheus` exists but is disabled. Consider enabling it only when Prometheus is added.
@@ -444,7 +445,7 @@ advisory page.
 - [ ] Add service checks for Paperless, Immich, Grafana, Caddy public sites, the VPN UI, the rest-server, and both Unbound resolvers.
 - [ ] Add DNS canaries through the FritzBox and each Unbound resolver.
 - [ ] Add TLS expiry checks for public and internal names.
-- [ ] Add the DNS-only/unmanaged hosts as probes.
+- [ ] Add the unmanaged hosts (`dockerhost1`, `backup2`, `james`) as probes.
 
 ### Phase 3 - Job heartbeats
 
@@ -469,12 +470,14 @@ advisory page.
       [`context/monitoring/contracts/`](monitoring/contracts/README.md) and
       [`context/llm/monitoring-inventory-export.md`](llm/monitoring-inventory-export.md).
 - [x] Generate the declared inventory during `add_monitoring` from
-      `monitoring` metadata in `inventory/hosts.yml` and DNS records.
+      `monitoring` metadata in `inventory/hosts.yml`, with exposure derived
+      from gateway role or overlay IP and unmanaged status from the
+      `unmanaged` group.
 - [x] Publish `inventory.declared.json` into the app snapshot directory.
       It is regenerated on every deployment and deliberately not backed up or
       restored.
 - [x] Generate the same declaration on every monitoring host; no app-host gate.
-- [x] Derive unmanaged hosts from the DNS records instead of a separate list.
+- [x] Declare unmanaged hosts in `inventory/hosts.yml` under the `unmanaged` group so local and VPN addresses share the host inventory.
 - [ ] Add full JSON Schema validation and an example-based test to CI.
 - [ ] Add the host collector for observed state: OS, kernel, containers and digests, ports, units, security updates, reboot flag.
 - [ ] Publish `inventory.observed.json`.

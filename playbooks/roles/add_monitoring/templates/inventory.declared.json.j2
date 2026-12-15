@@ -1,52 +1,19 @@
+{% set unmanaged_hosts = groups['unmanaged'] | default([]) %}
 {% set inventory = namespace(hosts=[]) %}
 {% for host in groups['all'] | difference(['localhost']) | sort %}
 {%   set declared = hostvars[host].monitoring %}
+{%   set exposure = 'internal' %}
+{%   if declared.role == 'gateway' %}
+{%     set exposure = 'public' %}
+{%   elif (hostvars[host].network | default({}))['vpn.lan'] | default('') | string | trim | length > 0 %}
+{%     set exposure = 'vpn' %}
+{%   endif %}
 {%   set _ = inventory.hosts.append({
     'id': host,
     'role': declared.role,
-    'exposure': declared.exposure,
-    'managed': true,
+    'exposure': exposure,
+    'managed': host not in unmanaged_hosts,
     'services': declared.services | sort | unique
-  }) %}
-{% endfor %}
-{% set managed_aliases = [] %}
-{% for host in groups['all'] | difference(['localhost']) %}
-{%   set _ = managed_aliases.append(host) %}
-{%   if hostvars[host].dns_name is defined %}
-{%     set _ = managed_aliases.append(hostvars[host].dns_name | string) %}
-{%   endif %}
-{%   for alias in hostvars[host].dns_aliases | default([]) %}
-{%     set _ = managed_aliases.append(alias | regex_replace('\\.(vpn\\.)?lan$', '')) %}
-{%   endfor %}
-{% endfor %}
-{% set unmanaged = namespace(hosts={}) %}
-{% for record in homelab_dns_records | default({}) | dict2items %}
-{%   set aliases = [] %}
-{%   for name in record.value %}
-{%     set base = name | regex_replace('\\.(vpn\\.)?lan$', '') %}
-{%     if base not in managed_aliases and 'autoinstall' not in base and 'seed' not in base %}
-{%       set _ = aliases.append(base.split('.')[0]) %}
-{%     endif %}
-{%   endfor %}
-{%   if aliases | length > 0 %}
-{%     set id = aliases[0] %}
-{%     if id not in unmanaged.hosts %}
-{%       set _ = unmanaged.hosts.update({id: {'id': id, 'services': []}}) %}
-{%     endif %}
-{%     for alias in aliases %}
-{%       if alias != id %}
-{%         set _ = unmanaged.hosts[id].services.append(alias) %}
-{%       endif %}
-{%     endfor %}
-{%   endif %}
-{% endfor %}
-{% for id, item in unmanaged.hosts.items() %}
-{%   set _ = inventory.hosts.append({
-    'id': item.id,
-    'role': 'unmanaged',
-    'exposure': 'internal',
-    'managed': false,
-    'services': item.services | sort | unique
   }) %}
 {% endfor %}
 {

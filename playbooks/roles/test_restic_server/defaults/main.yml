@@ -7,7 +7,7 @@ test_restic_server_auth_entry: >-
   }}
 test_restic_server_tls: "{{ add_restic_server_tls | default(false) | bool }}"
 test_restic_server_validate_certs: false
-test_restic_server_host: "{{ ansible_host }}"
+test_restic_server_host: "{{ (network | default({}))['lan'] | default(ansible_host) }}"
 test_restic_server_listen_address: >-
   {{ add_restic_server_listen_address | default(':8000') }}
 test_restic_server_port: >-

@@ -56,11 +56,10 @@
       - groups['monitoring'] | default([]) | length > 0
       - hostvars[item].monitoring is defined
       - hostvars[item].monitoring.role is defined
-      - hostvars[item].monitoring.exposure is defined
       - hostvars[item].monitoring.services is defined
     fail_msg: >-
-      Every managed host needs monitoring in inventory/hosts.yml with role,
-      exposure, and services.
+      Every inventory host needs monitoring in inventory/hosts.yml with role
+      and services.
   loop: "{{ groups['all'] | difference(['localhost']) | sort }}"
   loop_control:
     label: "{{ item }}"

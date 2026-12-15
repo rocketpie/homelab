@@ -37,12 +37,11 @@ add_website_reserved_domains:
   - status.co3d.eu
 
 # The backup host reaches this public gateway over SSH.
-add_website_backup_pull_host: "{{ dns_name }}"
+add_website_backup_pull_host: "{{ ansible_host }}"
 
 # Preserve the CI publish key across playbook runs. Rotate it deliberately.
 add_website_publish_key_rotate: false
 
-add_vpn_client_overlay_ipv4: "10.13.0.3"
 add_vpn_client_use_vpn_dns: false
 
 # Resolve VPN-only names through the VPN DNS servers without taking over

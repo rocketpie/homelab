@@ -35,15 +35,18 @@ After adding the vaulted host variable, run `build.ps1` so the matching
 `# vault.yml:` template comment in the host file stays in sync.
 
 Each host that publishes `.vpn.lan` DNS names should also define its non-secret
-overlay IPv4 in host vars:
+VPN overlay IPv4 on the host entry in `inventory/hosts.yml`:
 
 ```yaml
-add_vpn_client_overlay_ipv4: "10.13.0.10"
+network:
+  lan: 192.168.178.194
+  vpn.lan: 10.13.0.10
 ```
 
 This keeps `.vpn.lan` DNS generation independent from cross-host access to
-vaulted content. The `add_vpn_client` role validates that the `Address` inside the
-vaulted config matches `add_vpn_client_overlay_ipv4`.
+vaulted content. The `add_vpn_client` role resolves
+`add_vpn_client_overlay_ipv4` from `network['vpn.lan']` unless overridden, and
+validates that the `Address` inside the vaulted config matches it.
 
 ## Rollout Paths
 
@@ -62,10 +65,10 @@ guest configuration when the vaulted variable is present.
 ## DNS Behavior
 
 Host-level `.vpn.lan` names gathered from `dns_aliases` or Docker reverse proxy
-bindings use `add_vpn_client_overlay_ipv4`. Inventory-derived `.vpn.lan` names
-follow the same rule. If a host advertises a `.vpn.lan` name without
-`add_vpn_client_overlay_ipv4`, `add_unbound` fails rather than publishing the
-LAN IP by mistake.
+bindings use `network['vpn.lan']`. Inventory-derived `.vpn.lan` names follow the
+same rule. If a host advertises a `.vpn.lan` name without `network['vpn.lan']`,
+`add_unbound` fails rather than publishing the LAN IP (`network.lan`) by
+mistake.
 
 The role keeps the host's LAN resolver. A `DNS =` line in the vaulted WireGuard
 client config is removed from the rendered `/etc/wireguard/<interface>.conf`

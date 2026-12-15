@@ -13,8 +13,9 @@
 - name: Validate static network variables for VM autoinstall
   ansible.builtin.assert:
     that:
-      - vm.ansible_host is defined
-      - vm.ansible_host | length > 0
+      - vm.network is defined
+      - vm.network.lan is defined
+      - vm.network.lan | string | length > 0
       - autoinstall_vm_ipv4_prefix is defined
       - autoinstall_vm_ipv4_gateway is defined
       - autoinstall_vm_ipv4_nameservers is defined

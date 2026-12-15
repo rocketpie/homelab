@@ -43,7 +43,7 @@ autoinstall:
           name: "en*"
         dhcp4: false
         addresses:
-          - {{ (vm.ansible_host ~ '/' ~ autoinstall_vm_ipv4_prefix) | to_json }}
+          - {{ (vm.network.lan ~ '/' ~ autoinstall_vm_ipv4_prefix) | to_json }}
         routes:
           - to: default
             via: {{ autoinstall_vm_ipv4_gateway | to_json }}

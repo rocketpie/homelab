@@ -296,7 +296,7 @@ Option A means:
 - [ ] Verify from home WLAN, mobile VPN, and the public edge after each move.
 - [ ] Remove per-host WireGuard peers only after the site link has been stable
       for a defined observation period.
-- [ ] Remove `add_vpn_client_overlay_ipv4` from host vars only after no
+- [ ] Remove `network['vpn.lan']` from `inventory/hosts.yml` only after no
       `.vpn.lan` record or DNS assertion depends on it.
 - [ ] Remove obsolete `.vpn.lan` records from
       `inventory/group_vars/all/dns.yml` and host vars.

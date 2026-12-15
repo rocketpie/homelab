@@ -2,21 +2,38 @@
 
 ## Overview
 
+Hosts and their addresses live in `inventory/hosts.yml`, including unmanaged
+hosts in the `unmanaged` group. `ansible_host` is only the connection name. The
+`network` map keys are DNS suffixes and values are IP addresses; each entry
+generates `<inventory_hostname>.<suffix>`:
+
+```yaml
+restic1:
+  ansible_host: restic1.lan
+  network:
+    lan: 192.168.178.195
+    vpn.lan: 10.13.0.13
+```
+
+That generates `restic1.lan -> 192.168.178.195` and
+`restic1.vpn.lan -> 10.13.0.13`. Extra names come from `dns_aliases` or Docker
+reverse proxy bindings and resolve using the longest matching `network` suffix.
+
 The homelab DNS system uses two mechanisms to register DNS records:
 
-1. **Global DNS records** - defined in `inventory/group_vars/all/dns.yml`
-2. **Host-level aliases** - defined in each host's `inventory/host_vars/{hostname}/host.yml`
+1. **Host records** - derived from host entries in `inventory/hosts.yml`
+2. **Global DNS records** - defined in `inventory/group_vars/all/dns.yml` for
+   non-host names or explicit overrides
 
 Both are processed by the `add_unbound` role and merged together into the DNS resolver.
 
 For Docker hosts, `add_docker_reverse_proxy_bindings[*].hostnames[*]` also feeds
 into the same host-level DNS alias collection automatically.
-When a collected hostname ends with `.vpn.lan`, the DNS workflow uses the host's
-explicit `add_vpn_client_overlay_ipv4` instead of the host's LAN
-`ansible_host`. If a host defines a `.vpn.lan` hostname through inventory-driven
-records, `dns_aliases`, or Docker reverse proxy bindings without
-`add_vpn_client_overlay_ipv4`, the `add_unbound` run fails instead of
-publishing the wrong IP.
+Primary names come directly from the `network` map. Extra aliases resolve
+against the longest matching `network` suffix. If a host defines a `.vpn.lan`
+alias through `dns_aliases` or Docker reverse proxy bindings without
+`network['vpn.lan']`, the `add_unbound` run fails instead of publishing the
+wrong IP.
 
 ## Global DNS Records (`dns.yml`)
 
@@ -54,45 +71,41 @@ homelab_dns_local_tld: "internal"  # Results in names like "dockerhost1.internal
 
 ## Host-Level DNS Aliases
 
-Individual hosts can define additional DNS aliases in their host variables file.
+Individual hosts can define additional DNS aliases in `inventory/hosts.yml`.
+Host-specific role configuration still lives in
+`inventory/host_vars/{hostname}/host.yml`.
 
-### Example: `host_vars/restic1/host.yml`
+### Example: `restic1` in `inventory/hosts.yml`
 
 ```yaml
-vmid: 22001
-proxmox_node: "n2"
-
-# DNS aliases for this host
-dns_aliases:
-  - "backup.lan"
-  - "archive.lan"
-  - "storage.local"
-
-# ... other config ...
+restic1:
+  ansible_host: restic1.lan
+  network:
+    lan: 192.168.178.195
+    vpn.lan: 10.13.0.13
+  dns_aliases:
+    - "backup.lan"
+    - "archive.lan"
 ```
 
 **Key points:**
-- `dns_aliases` is an optional list
-- These names resolve to the host's `ansible_host` by default
-- Useful for service-specific names without modifying central DNS records
+- `dns_aliases` is an optional list of extra names
+- Each name resolves using the longest matching `network` suffix, so
+  `backup.lan` uses `lan` and `backup.vpn.lan` uses `vpn.lan`
 - Docker reverse proxy hostnames are collected separately, so they do not need
   to be duplicated here
-- `.vpn.lan` aliases prefer (and require) `add_vpn_client_overlay_ipv4`
 
 ### Example: Adding Aliases to `netcontroller1`
 
 ```yaml
-# inventory/host_vars/netcontroller1/host.yml
-
-vmid: 23002
-proxmox_node: "n2"
-
-# Optional DNS names for this host
-dns_aliases:
-  - "dns1.lan"
-  - "dhcp1.lan"
-
-# ... other config ...
+netcontroller1:
+  ansible_host: netcontroller1.lan
+  network:
+    lan: 192.168.178.193
+    vpn.lan: 10.13.0.9
+  dns_aliases:
+    - "dns1.lan"
+    - "dhcp1.lan"
 ```
 
 ## How It Works
@@ -104,11 +117,11 @@ When the `configure-netcontroller.yml` playbook runs:
    - Each alias becomes a separate DNS A record
 
 2. **Host aliases are collected**
-   - For each host with an `ansible_host` defined
+   - Every `network` entry generates `<inventory_hostname>.<suffix>`
    - Any `dns_aliases` entries are converted to name/value pairs
    - Any `add_docker_reverse_proxy_bindings[*].hostnames[*]` entries are also converted
      to name/value pairs
-   - Uses the host's IP as the target
+   - Alias values use the longest matching `network` suffix
 
 3. **Records are merged**
    - Global records and host aliases are combined

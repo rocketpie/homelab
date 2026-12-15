@@ -6,7 +6,7 @@
       - +short
       - +time=2
       - +tries=1
-      - "@{{ ansible_host }}"
+      - "@{{ (network | default({}))['lan'] | default(ansible_host) }}"
       - >-
         {{
           item.name
@@ -28,7 +28,8 @@
       - item.rc == 0
       - item.stdout_lines | select('equalto', item.item.value) | list | length > 0
     fail_msg: >-
-      Resolver '{{ inventory_hostname }}' at '{{ ansible_host }}' returned
+      Resolver '{{ inventory_hostname }}' at
+      '{{ (network | default({}))['lan'] | default(ansible_host) }}' returned
       {{ item.stdout_lines | default([]) }} for
       {{
         item.item.name
@@ -79,7 +80,7 @@
       - +short
       - +time=2
       - +tries=1
-      - "@{{ ansible_host }}"
+      - "@{{ (network | default({}))['lan'] | default(ansible_host) }}"
       - "{{ add_unbound_autoinstall_seed_hostname }}"
       - A
   register: add_unbound_autoinstall_seed_resolver_dig
@@ -98,7 +99,8 @@
       - add_unbound_autoinstall_seed_resolver_dig.rc == 0
       - (add_unbound_autoinstall_seed_resolver_dig.stdout_lines | sort) == (add_unbound_autoinstall_seed_router_dig.stdout_lines | sort)
     fail_msg: >-
-      Resolver '{{ inventory_hostname }}' at '{{ ansible_host }}' returned
+      Resolver '{{ inventory_hostname }}' at
+      '{{ (network | default({}))['lan'] | default(ansible_host) }}' returned
       {{ add_unbound_autoinstall_seed_resolver_dig.stdout_lines | default([]) }}
       for autoinstall seed host '{{ add_unbound_autoinstall_seed_hostname }}',
       but router '{{ autoinstall_vm_ipv4_gateway }}' returned

@@ -185,7 +185,7 @@ add_website_domain_suffixes:
 add_website_reserved_domains:
   - vpn.co3d.eu
 
-add_website_backup_pull_host: "{{ dns_name }}"
+add_website_backup_pull_host: "{{ ansible_host }}"
 add_website_publish_key_rotate: false
 ```
 

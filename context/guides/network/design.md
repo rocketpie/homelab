@@ -488,17 +488,19 @@ Rules:
 
 ### Record sources
 
-DNS records come from three inventory-driven sources:
+DNS records come from inventory-driven sources:
 
-1. `homelab_dns_records` in `inventory/group_vars/all/dns.yml` — global IP to
-   alias mapping.
-2. `dns_aliases` in a host's `host.yml` — host-specific names.
+1. Host entries in `inventory/hosts.yml` (`network`, `dns_aliases`), including
+   the `unmanaged` group. `ansible_host` is only the connection name; each
+   `network` suffix generates `<inventory_hostname>.<suffix>`.
+2. `homelab_dns_records` in `inventory/group_vars/all/dns.yml` — global IP to
+   alias mapping for non-host names or explicit overrides.
 3. `add_docker_reverse_proxy_bindings[*].hostnames[*]` — Docker reverse proxy
    names, collected automatically.
 
 The `add_unbound` role merges them, validates them, and writes the Unbound
 include. Under Model A, every internal alias should point at the host's LAN
-address. `.vpn.lan` aliases require `add_vpn_client_overlay_ipv4` and should be
+address. `.vpn.lan` aliases require `network['vpn.lan']` and should be
 phased out.
 
 Public names are not managed by Unbound. They live at the authoritative DNS

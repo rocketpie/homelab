@@ -40,39 +40,39 @@ The export reads:
 | Output field | Source |
 | --- | --- |
 | Host list | `groups['all']` from `inventory/hosts.yml`, excluding the controller |
-| Role, exposure, services (managed) | `monitoring` on each host in `inventory/hosts.yml` |
-| Unmanaged hosts | `homelab_dns_records`, minus names owned by managed hosts |
+| Role, services | `monitoring` on each host in `inventory/hosts.yml` |
+| Managed flag | False when the host is in the `unmanaged` group |
+| Exposure | Derived: `gateway` role → `public`; otherwise a non-empty `network['vpn.lan']` → `vpn`; otherwise `internal` |
 | Commit | `git rev-parse HEAD` on the controller |
 | Generated time | controller time at render, UTC |
 
-Role, exposure, and service list are facts about the declared host, so they live
-in `inventory/hosts.yml` rather than being inferred from group names in the
-template. The template only serializes those facts and derives unmanaged hosts
-from DNS records.
+All homelab hosts, including unmanaged ones, live in `inventory/hosts.yml`.
+`ansible_host` is the connection name; `network` maps DNS suffixes to IPv4
+addresses (`lan`, `vpn.lan`, etc.). Role and service list are facts about the
+declared host, so they live in the same host entry. Exposure follows
+reachability: public gateways by role, VPN when `network['vpn.lan']` exists,
+internal otherwise.
 
 ## Derivation rules
 
 ### Hosts
 
-- Managed: every host in `groups['all']`, excluding `localhost`. Every managed
-  host must have `monitoring` with `role`, `exposure`, and `services`.
-- Unmanaged: DNS records in `inventory/group_vars/all/dns.yml` whose base name
-  is not an inventory host, a `dns_name`, or a `dns_aliases` entry.
-- DNS names for the same unmanaged host across LAN and VPN IPs merge into one
-  entry.
-- Seed/PXE-only names such as `autoinstall-seed` are ignored.
-- The first remaining alias becomes the id; other aliases become services.
-  For example, `james`/`licht`/`grafana` produce one unmanaged `james` entry
-  with `grafana` and `licht` services.
-- Unmanaged hosts get role `unmanaged`, exposure `internal`, and
-  `managed: false`.
+- Every host in `groups['all']`, excluding `localhost`, must have `monitoring`
+  with `role` and `services`.
+- Exposure: `public` for `gateway` role, `vpn` when
+  `network['vpn.lan']` is set, otherwise `internal`.
+- Hosts in the `unmanaged` group get `managed: false`; the rest get
+  `managed: true`. Unmanaged hosts still declare role, services, local IP, and
+  optional overlay IP in `inventory/hosts.yml`.
+- Non-host names such as `autoinstall-seed` or PXE records remain only in
+  `homelab_dns_records` and are not part of the declared host list.
 
 ## Pipeline
 
 `add_monitoring` runs on every host in the `monitoring` group:
 
 1. Create `/opt/monitoring/data/snapshots` as `root:root 0755`.
-2. Validate that the monitoring group and every managed host's `monitoring`
+2. Validate that the monitoring group and every inventory host's `monitoring`
    metadata are present.
 3. Read the repository commit on the controller.
 4. Render `playbooks/roles/add_monitoring/templates/inventory.declared.json.j2`
@@ -141,7 +141,7 @@ Add the Kuma monitor `inventory/export` after a successful deploy, with the
 | --- | --- |
 | A host is added to inventory without `monitoring` metadata | Deployment fails at the metadata assertion |
 | A host is added to inventory | It appears automatically in the next declaration once metadata is added |
-| A DNS-only host is added | It appears as unmanaged on the next deployment |
+| A host is added to the `unmanaged` group | It appears with `managed: false` on the next deployment |
 | Vault value or unknown field added | The template does not read vault values; schema validation is the remaining guard |
 | Inventory write fails | Previous snapshot remains; monitor reports stale |
 | App unavailable | Monitoring continues; dashboard is the only casualty |
@@ -151,5 +151,3 @@ Add the Kuma monitor `inventory/export` after a successful deploy, with the
 - Add full JSON Schema validation and an example-based test to CI.
 - Add a periodic exporter for the case where the repository changes but no
   deployment runs.
-- Decide whether unmanaged DNS aliases should remain services (`james` →
-  `grafana`, `licht`) or be reduced to names only.

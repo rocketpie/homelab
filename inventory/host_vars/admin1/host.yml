@@ -10,10 +10,6 @@ cores: 2
 memory_mb: 3072
 os_disk_gb: 30
 
-dns_aliases:
-  - "admin1.vpn.lan"
-
-add_vpn_client_overlay_ipv4: "10.13.0.12"
 
 add_admin_scripts_user: "talos"
 

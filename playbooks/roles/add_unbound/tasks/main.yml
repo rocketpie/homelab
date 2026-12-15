@@ -51,45 +51,13 @@
     add_unbound_manual_dns_records: []
   when: homelab_dns_records is not defined or homelab_dns_records is not mapping
 
-- name: Validate hosts with inventory-derived .vpn.lan DNS records
-  ansible.builtin.assert:
-    that:
-      - vpn_record_name | length == 0 or vpn_ip | length > 0
-    fail_msg: >-
-      Host '{{ item }}' defines inventory DNS name '{{ vpn_record_name }}' but
-      does not define add_vpn_client_overlay_ipv4 for its WireGuard overlay
-      IPv4.
-  vars:
-    vpn_record_name: >-
-      {{
-        effective_record_name
-        if effective_record_name.endswith('.vpn.lan')
-        else ''
-      }}
-    effective_record_name: "{{ hostvars[item].dns_name | default(item) | string | trim }}"
-    vpn_ip: >-
-      {{
-        hostvars[item].add_vpn_client_overlay_ipv4
-        | default('', true)
-        | string
-        | trim
-      }}
-  loop: "{{ groups['all'] | default([]) }}"
-  when:
-    - add_unbound_inventory_dns_enabled | bool
-    - hostvars[item].ansible_host is defined
-    - hostvars[item].ansible_host | string | length > 0
-    - hostvars[item].dns_record_enabled | default(true) | bool
-  loop_control:
-    label: "{{ item }}"
-
 - name: Validate hosts with .vpn.lan aliases
   ansible.builtin.assert:
     that:
       - vpn_aliases | length == 0 or vpn_ip | length > 0
     fail_msg: >-
       Host '{{ item }}' defines .vpn.lan aliases {{ vpn_aliases }} but does not
-      define add_vpn_client_overlay_ipv4 for its WireGuard overlay IPv4.
+      define network['vpn.lan'] for its WireGuard overlay IPv4.
   vars:
     docker_proxy_hostnames: >-
       {{
@@ -118,7 +86,7 @@
     vpn_aliases: "{{ effective_host_aliases | select('match', '.*\\.vpn\\.lan$') | list }}"
     vpn_ip: >-
       {{
-        hostvars[item].add_vpn_client_overlay_ipv4
+        (hostvars[item].network | default({}))['vpn.lan']
         | default('', true)
         | string
         | trim
@@ -153,27 +121,19 @@
               | unique
               | list
             ) -%}
-        {%- set vpn_ip = (
-              (
-                hostvars[host_name].add_vpn_client_overlay_ipv4
-                | default('', true)
-              )
-              | string
-              | trim
-            ) -%}
-        {%- set host_ip = hostvars[host_name].ansible_host | default('') -%}
-        {%- if effective_host_aliases and host_ip -%}
-          {%- for alias in effective_host_aliases -%}
-            {{- records.append({
-                  'name': alias,
-                  'value': (
-                    vpn_ip
-                    if alias.endswith('.vpn.lan')
-                    else host_ip
-                  )
-                }) -}}
+        {%- set host_network = hostvars[host_name].network | default({}) -%}
+        {%- for alias in effective_host_aliases -%}
+          {%- set target = namespace(value='', length=-1) -%}
+          {%- for suffix, ip in host_network.items() -%}
+            {%- if alias.endswith('.' ~ suffix) and (suffix | string | length) > target.length -%}
+              {%- set target.value = ip -%}
+              {%- set target.length = suffix | string | length -%}
+            {%- endif -%}
           {%- endfor -%}
-        {%- endif -%}
+          {%- if target.value -%}
+            {{- records.append({'name': alias, 'value': target.value}) -}}
+          {%- endif -%}
+        {%- endfor -%}
       {%- endfor -%}
       {{- records -}}
   when: add_unbound_inventory_dns_enabled | bool
@@ -207,31 +167,19 @@
 - name: Collect inventory-derived DNS records
   ansible.builtin.set_fact:
     add_unbound_inventory_dns_records: >-
-      {{
-        add_unbound_inventory_dns_records + [
-          {
-            'name': (hostvars[item].dns_name | default(item)),
-            'value': (
-              (
-                hostvars[item].add_vpn_client_overlay_ipv4
-                | default('', true)
-                | string
-                | trim
-              )
-              if ((hostvars[item].dns_name | default(item) | string).endswith('.vpn.lan'))
-              else hostvars[item].ansible_host
-            )
-          }
-        ]
-      }}
-  loop: "{{ groups['all'] | default([]) }}"
-  when:
-    - add_unbound_inventory_dns_enabled | bool
-    - hostvars[item].ansible_host is defined
-    - hostvars[item].ansible_host | string | length > 0
-    - hostvars[item].dns_record_enabled | default(true) | bool
-  loop_control:
-    label: "{{ item }}"
+      {%- set records = add_unbound_inventory_dns_records -%}
+      {%- for host_name in groups['all'] | default([]) -%}
+        {%- if hostvars[host_name].dns_record_enabled | default(true) | bool -%}
+          {%- for suffix, ip in (hostvars[host_name].network | default({})).items() -%}
+            {%- set _ = records.append({
+                  'name': host_name ~ '.' ~ suffix,
+                  'value': ip
+                }) -%}
+          {%- endfor -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ records }}
+  when: add_unbound_inventory_dns_enabled | bool
 
 - name: Seed DNS record map from inventory-derived records
   ansible.builtin.set_fact:
