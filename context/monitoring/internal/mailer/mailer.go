@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/mail"
 	"net/smtp"
 	"net/url"
 	"os"
@@ -98,13 +99,14 @@ func (m *logMailer) deliver(to []string, subject, body string) error {
 }
 
 type smtpMailer struct {
-	scheme    string
-	addr      string
-	host      string
-	user      string
-	password  string
-	from      string
-	publicURL string
+	scheme       string
+	addr         string
+	host         string
+	user         string
+	password     string
+	from         string
+	envelopeFrom string
+	publicURL    string
 }
 
 func newSMTP(rawURL, from, publicURL string) (*smtpMailer, error) {
@@ -133,12 +135,22 @@ func newSMTP(rawURL, from, publicURL string) (*smtpMailer, error) {
 		return nil, fmt.Errorf("MONITORING_SMTP_URL has an invalid port")
 	}
 
+	headerFrom := from
+	envelopeFrom := from
+	if fromAddress, parseErr := mail.ParseAddress(from); parseErr != nil {
+		return nil, fmt.Errorf("parse MONITORING_MAIL_FROM: %w", parseErr)
+	} else {
+		headerFrom = fromAddress.String()
+		envelopeFrom = fromAddress.Address
+	}
+
 	mailer := &smtpMailer{
-		scheme:    parsed.Scheme,
-		addr:      net.JoinHostPort(host, port),
-		host:      host,
-		from:      from,
-		publicURL: publicURL,
+		scheme:       parsed.Scheme,
+		addr:         net.JoinHostPort(host, port),
+		host:         host,
+		from:         headerFrom,
+		envelopeFrom: envelopeFrom,
+		publicURL:    publicURL,
 	}
 	if parsed.User != nil {
 		mailer.user = parsed.User.Username()
@@ -228,7 +240,7 @@ func (m *smtpMailer) send(ctx context.Context, to []string, subject, body string
 		}
 	}
 
-	if err := client.Mail(m.from); err != nil {
+	if err := client.Mail(m.envelopeFrom); err != nil {
 		return fmt.Errorf("smtp MAIL FROM: %w", err)
 	}
 	for _, recipient := range to {

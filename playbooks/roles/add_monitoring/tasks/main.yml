@@ -12,6 +12,32 @@
       add_monitoring requires an Ubuntu host, a loopback-only Kuma listener,
       and a digest-pinned image.
 
+- name: Validate monitoring SMTP inputs when configured
+  ansible.builtin.assert:
+    that:
+      - add_monitoring_smtp is mapping
+      - add_monitoring_smtp.host | default('') | string | trim | length > 0
+      - add_monitoring_smtp.port | default(0) | int > 0
+      - add_monitoring_smtp.port | default(0) | int < 65536
+      - add_monitoring_smtp.scheme | default('') in ['smtp', 'smtps']
+      - add_monitoring_smtp.user | default('') | string | trim | length > 0
+      - add_monitoring_smtp.pass | default('') | string | length > 0
+      - add_monitoring_smtp.from | default('') | string | trim | length > 0
+    fail_msg: >-
+      add_monitoring_smtp must define host, port, scheme (smtp or smtps), user,
+      pass, and from in the host vault.
+  when: add_monitoring_smtp | length > 0
+
+- name: Derive the monitoring application SMTP URL
+  ansible.builtin.set_fact:
+    add_monitoring_smtp_url: >-
+      {{ add_monitoring_smtp.scheme }}://{{
+      (add_monitoring_smtp.user | urlencode | replace('/', '%2F')) ~ ':'
+      ~ (add_monitoring_smtp.pass | urlencode | replace('/', '%2F')) ~ '@'
+      }}{{ add_monitoring_smtp.host }}:{{ add_monitoring_smtp.port | int }}
+  no_log: true
+  when: add_monitoring_smtp | length > 0
+
 - name: Install monitoring packages
   ansible.builtin.apt:
     name: "{{ add_monitoring_packages }}"
@@ -164,6 +190,14 @@
   ansible.builtin.template:
     src: monitoring.env.j2
     dest: "{{ add_monitoring_env_file }}"
+    owner: "{{ add_monitoring_owner }}"
+    group: "{{ add_monitoring_group }}"
+    mode: "0600"
+
+- name: Render monitoring application environment file
+  ansible.builtin.template:
+    src: app.env.j2
+    dest: "{{ add_monitoring_app_env_file }}"
     owner: "{{ add_monitoring_owner }}"
     group: "{{ add_monitoring_group }}"
     mode: "0600"

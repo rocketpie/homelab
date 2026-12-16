@@ -85,6 +85,20 @@ To reach Kuma directly, Use an SSH tunnel from the dev container or workstation:
 Then open `http://127.0.0.1:3001` locally. 
 
 
+## SMTP
+
+Set `add_monitoring_smtp` in the host vault with `host`, `port`, `scheme`
+(`smtp` or `smtps`), `user`, `pass`, and `from`. The role derives the rackview
+SMTP URL and sender for `/opt/monitoring/app.env`; `from` may be a bare address
+or `Name <address>`.
+
+Kuma's `Email (SMTP)` notification is configured in its web UI because Kuma has
+no SMTP environment variables or stable configuration API. Reuse the same
+`add_monitoring_smtp` values there: `scheme: smtps` maps to TLS (465),
+`scheme: smtp` maps to None/STARTTLS, and the user/password/from values map to
+the matching notification fields.
+
+
 ## Host Filesystem
 
 `add_monitoring` owns one rootful Compose project at `/opt/monitoring`:
@@ -93,6 +107,7 @@ Then open `http://127.0.0.1:3001` locally.
 /opt/monitoring/
   docker-compose.yml        Kuma only
   .env                      Kuma environment, mode 0600
+  app.env                   rackview environment, mode 0600
   data/kuma/                SQLite database and Kuma state
   data/snapshots/           published JSON contracts, including declared inventory
   backup/                   consistent staging copy for restic, mode 0700

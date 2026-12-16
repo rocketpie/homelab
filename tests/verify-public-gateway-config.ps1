@@ -63,6 +63,7 @@ Write-Host "[ok] legacy add_lobby role is removed"
 $backupReadmeTemplate = Join-Path $repoRoot "playbooks/roles/add_website/templates/website-backup-README.md.j2"
 Assert-Path (Join-Path $repoRoot "playbooks/roles/add_monitoring/templates/monitoring-snapshot.sh.j2")
 Assert-Path (Join-Path $repoRoot "playbooks/roles/add_monitoring/templates/monitoring-restore.sh.j2")
+Assert-Path (Join-Path $repoRoot "playbooks/roles/add_monitoring/templates/app.env.j2")
 foreach ($template in @(
         "website-schema.json",
         "website-policy.json.j2",
@@ -298,7 +299,10 @@ if ($monitoringDefaults -notmatch '(?m)^add_monitoring_kuma_listen_host:\s*127\.
 if ($monitoringDefaults -notmatch '(?m)^add_monitoring_snapshot_script_path:\s*/usr/local/sbin/monitoring-snapshot\s*$') {
     throw "The monitoring snapshot script path must be stable for restic."
 }
-Write-Host "[ok] monitoring image pin, loopback listener, and snapshot hook"
+if ($monitoringDefaults -notmatch '(?m)^add_monitoring_smtp:\s*\{\}\s*$') {
+    throw "Monitoring SMTP config must be optional by default."
+}
+Write-Host "[ok] monitoring image pin, loopback listener, snapshot hook, and optional SMTP config"
 
 & ansible-playbook -i $inventory $playbook --syntax-check | Out-Null
 if ($LASTEXITCODE -ne 0) {

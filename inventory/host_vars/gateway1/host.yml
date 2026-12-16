@@ -90,5 +90,11 @@ add_monitoring_app_bootstrap_admin_emails: "lars@co3d.eu"
 #     rest_password: "SECRET_VALUE_HERE"
 #     repository_password: "SECRET_VALUE_HERE"
 #
-# add_monitoring_app_smtp_url: "SECRET_VALUE_HERE"
 # add_monitoring_app_kuma_api_key: "SECRET_VALUE_HERE"
+# add_monitoring_smtp:
+#   host: smtp.example.org
+#   port: 465
+#   scheme: smtps
+#   user: user@example.org
+#   pass: "12345"
+#   from: "Homelab Monitoring <monitoring@co3d.eu>"

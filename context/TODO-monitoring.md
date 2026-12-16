@@ -528,8 +528,8 @@ advisory page.
       tunnel outage also locks people out.
 - [ ] Build and pin the app image, and add the `app` service to
       `/opt/monitoring/docker-compose.yml` on loopback.
-- [ ] Render `app.env` from the host vault
-      (`add_monitoring_app_smtp_url`, `add_monitoring_app_kuma_api_key`) during
+- [x] Render `app.env` from the host vault
+      (`add_monitoring_smtp`, `add_monitoring_app_kuma_api_key`) during
       deployment; never commit those values.
 - [ ] Add `/opt/monitoring/data/app/app.db` to `monitoring-snapshot` with
       SQLite's online backup API and verify a restore.
@@ -564,7 +564,7 @@ TODO: read
 
 ## Risks
 
-- **Kuma has no CRUD API.** Monitor configuration is click-ops. Mitigate with a documented monitor list and a backed-up data volume.
+- **Kuma has no CRUD API.** Monitor and SMTP notification configuration is click-ops. Mitigate with a documented list, the shared `add_monitoring_smtp` values as the source of truth, and a backed-up data volume.
 - **Kuma SQLite backup consistency.** The snapshot script uses SQLite's online
   backup API; do not copy a live database directly.
 - **CVE noise.** Without fixed-only, severity, exposure, first-seen, and an allowlist, the alerts will be ignored.

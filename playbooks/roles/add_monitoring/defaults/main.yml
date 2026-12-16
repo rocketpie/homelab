@@ -2,6 +2,7 @@
 add_monitoring_project_dir: /opt/monitoring
 add_monitoring_compose_file: "{{ add_monitoring_project_dir }}/docker-compose.yml"
 add_monitoring_env_file: "{{ add_monitoring_project_dir }}/.env"
+add_monitoring_app_env_file: "{{ add_monitoring_project_dir }}/app.env"
 add_monitoring_data_dir: "{{ add_monitoring_project_dir }}/data"
 add_monitoring_kuma_data_dir: "{{ add_monitoring_data_dir }}/kuma"
 add_monitoring_backup_dir: "{{ add_monitoring_project_dir }}/backup"
@@ -49,3 +50,23 @@ add_monitoring_kuma_environment:
   UPTIME_KUMA_PORT: "{{ add_monitoring_kuma_listen_port }}"
 
 add_monitoring_pull_images: false
+
+# Shared outbound SMTP relay. The mapping holds every value needed to build the
+# rackview SMTP URL and is also the source of truth for Kuma's UI-configured
+# email notification. Keep the whole mapping in the host vault.
+add_monitoring_smtp: {}
+
+add_monitoring_app_base_environment:
+  MONITORING_HOST: 127.0.0.1
+  MONITORING_PORT: "3002"
+  MONITORING_PUBLIC_URL: "https://status.co3d.eu"
+  MONITORING_TRUST_PROXY: "1"
+  MONITORING_DATA_DIR: /data
+  MONITORING_DB_PATH: /data/app.db
+  MONITORING_SNAPSHOT_DIR: /data/snapshots
+  MONITORING_KUMA_URL: "http://127.0.0.1:3001"
+  MONITORING_KUMA_USERNAME: api
+  MONITORING_KUMA_API_KEY: "{{ add_monitoring_app_kuma_api_key | default('') }}"
+  MONITORING_MAIL_MODE: log
+  MONITORING_BOOTSTRAP_ADMIN_EMAILS: >-
+    {{ add_monitoring_app_bootstrap_admin_emails | default('') }}

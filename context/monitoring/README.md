@@ -101,15 +101,18 @@ The dev container image includes Go 1.27.5. Do not install Go on the host.
 | `MONITORING_CONFIRM_MINUTES` | `15` | E-mail code lifetime. |
 | `MONITORING_MAIL_MODE` | `log` | `log` or `smtp`. |
 | `MONITORING_SMTP_URL` | — | Required for `smtp`; prefer `smtps://`. |
-| `MONITORING_MAIL_FROM` | `monitoring@localhost` | Envelope sender. |
+| `MONITORING_MAIL_FROM` | `monitoring@localhost` | Sender address or `Name <address>`; the envelope uses the bare address. |
 | `MONITORING_MAIL_LOG_FILE` | — | Optional append-only file in `log` mode. |
 | `MONITORING_BOOTSTRAP_ADMIN_EMAILS` | — | Comma-separated first administrators; only creates missing users. |
 
 **Secrets belong in the host vault.yml**, to be used during deployment.
-`MONITORING_SMTP_URL` and `MONITORING_KUMA_API_KEY` are rendered by Ansible from
-`inventory/host_vars/<host>/vault.yml` into the appliance environment file. They
-are never committed and never placed in `.env.example`; that file is for local
-development only.
+`add_monitoring_smtp` (`host`, `port`, `scheme`, `user`, `pass`, `from`) is
+rendered into `MONITORING_SMTP_URL` and `MONITORING_MAIL_FROM`, and
+`add_monitoring_app_kuma_api_key` into `MONITORING_KUMA_API_KEY`, in the
+appliance `app.env` file by Ansible from `inventory/host_vars/<host>/vault.yml`.
+They are never committed and never placed in `.env.example`; that file is for
+local development only. Kuma reads the same SMTP details only through its
+click-ops email notification UI, not through environment variables.
 
 ## HTTP surface
 

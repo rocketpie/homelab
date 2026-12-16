@@ -24,6 +24,17 @@ func TestSMTPURLParsingAndDefaults(t *testing.T) {
 	if implicit.addr != "relay.example:465" {
 		t.Fatalf("implicit TLS default port: %s", implicit.addr)
 	}
+
+	named, err := newSMTP("smtps://relay.example", "Homelab Monitoring <monitoring@example.com>", "https://status.example")
+	if err != nil {
+		t.Fatalf("parse named from: %v", err)
+	}
+	if named.envelopeFrom != "monitoring@example.com" {
+		t.Fatalf("envelope sender should be the bare address: %s", named.envelopeFrom)
+	}
+	if named.from != `"Homelab Monitoring" <monitoring@example.com>` {
+		t.Fatalf("unexpected header sender: %s", named.from)
+	}
 }
 
 func TestSMTPURLRejectsUnsupportedTransports(t *testing.T) {
@@ -31,6 +42,9 @@ func TestSMTPURLRejectsUnsupportedTransports(t *testing.T) {
 		if _, err := newSMTP(raw, "monitoring@example.com", "https://status.example"); err == nil {
 			t.Fatalf("expected an error for %q", raw)
 		}
+	}
+	if _, err := newSMTP("smtps://relay.example", "not an address", "https://status.example"); err == nil {
+		t.Fatal("expected an error for an invalid sender")
 	}
 }
 
