@@ -3,6 +3,10 @@
 ## Dev container
 
 The repository dev container is the only supported Ansible runtime.
+It mounts the repository at the standard dev container path
+`/workspaces/${localWorkspaceFolderBasename}` (for this repo
+`/workspaces/homelab`), which keeps the repo directory name visible and is also
+the workspace folder that terminals and the OpenCode service open by default.
 Open the repo in the dev container, then run:
 
 ```bash

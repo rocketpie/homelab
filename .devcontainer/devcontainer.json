@@ -4,14 +4,11 @@
         "context": ".."
     },
     "remoteUser": "vscode",
+    "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/${localWorkspaceFolderBasename},type=bind",
+    "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
     "runArgs": ["-p", "4928:4928"],
     "initializeCommand": "pwsh -NoProfile -File .devcontainer/Initialize-HomelabRuntime.ps1",
     "mounts": [
-        {
-            "source": "${localWorkspaceFolder}",
-            "target": "/workspace",
-            "type": "bind"
-        },
         {
             "source": "/dev/shm/${localEnv:HOMELAB_RUNTIME_DIRNAME:homelab}/homelab-active",
             "target": "/home/vscode/.homelab-active",
@@ -30,6 +27,6 @@
         }
     },
     "forwardPorts": [4928],
-    "postCreateCommand": "cd /workspace && pwsh ./tests/verify-devcontainer.ps1",
-    "postStartCommand": "opencode service set hostname 0.0.0.0 && opencode service set port 4928 && opencode pair"
+    "postCreateCommand": "git config --global --add safe.directory \"${containerWorkspaceFolder}\" && cd \"${containerWorkspaceFolder}\" && pwsh ./tests/verify-devcontainer.ps1",
+    "postStartCommand": "opencode service set hostname 0.0.0.0 && opencode service set port 4928 && opencode service set env OPENCODE_TEST_HOME \"${containerWorkspaceFolder}\" && opencode pair"
 }

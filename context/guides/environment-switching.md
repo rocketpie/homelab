@@ -29,7 +29,7 @@ container host                                Dev container
 ~/.homelab/environments/                      <not accessible>
 /dev/shm/homelab/control/                     <not accessible>
 
-../homelab/                         <bind>    /workspace
+../homelab/                         <bind>    /workspaces/homelab
 /dev/shm/homelab/homelab-active/    <bind>    ~/.homelab-active/
 ```
 
@@ -43,7 +43,7 @@ the host owns:
   Note: read-only mounting would break `active.sock`: connecting to a Unix socket requires write permission.
 
 The container only sees:
-- `/workspace` the repository, containing the active environment's encrypted `vault.yml` files.
+- `/workspaces/homelab` the repository, containing the active environment's encrypted `vault.yml` files.
 - `~/.homelab-active/`, containing `vault_pass`, `active.sock`, and `homelab-environment.json`
 
 Because the environment store and the `control/` directory are **not** mounted

@@ -4,8 +4,7 @@ ARG GO_VERSION=1.27.5
 
 # Install OpenCode 2 as the vscode user (installs to ~/.opencode/bin).
 USER vscode
-RUN curl -fsSL https://opencode.ai/v2/install | bash \
-&& git config --global --add safe.directory /workspace
+RUN curl -fsSL https://opencode.ai/v2/install | bash
 
 # Expose it on the global PATH.
 USER root
