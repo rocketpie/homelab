@@ -102,16 +102,35 @@ function render(view) {
   renderOtherMonitors(view.otherMonitors || []);
 }
 
+const FACE_PROFILES = {
+  gateway: '1u',
+  dns: '1u',
+  admin: '1u',
+  unmanaged: '1u',
+  backup: '2u',
+  docker: '2u',
+  proxmox: '2u',
+  server: '2u',
+};
+
 function hostUnit(host) {
-  const unit = element('article', { class: 'rack-unit' });
+  const role = Object.hasOwn(FACE_PROFILES, host.role) ? host.role : 'server';
+  const unit = element('article', { class: `rack-unit role-${role}` });
   unit.dataset.status = host.status;
+  unit.dataset.height = FACE_PROFILES[role];
 
   const services = element('div', { class: 'unit-services' });
   for (const service of host.services || []) {
     services.append(serviceChip(service));
   }
 
-  unit.append(
+  const front = element('div', { class: 'unit-front', 'aria-hidden': 'true' },
+    element('span', { class: 'rack-ear left' }),
+    element('div', { class: `face-panel face-${role}` }, ...faceParts(role, host)),
+    element('span', { class: 'rack-ear right' }),
+  );
+
+  const info = element('div', { class: 'unit-info' },
     statusLight(host.status),
     element('div', { class: 'unit-name' },
       element('strong', { text: host.id }),
@@ -120,7 +139,140 @@ function hostUnit(host) {
     services,
     element('span', { class: 'unit-state', text: statusLabel(host.status) }),
   );
+
+  unit.append(front, info);
   return unit;
+}
+
+function faceParts(role, host) {
+  switch (role) {
+    case 'gateway':
+      return [
+        faceScreen('GATEWAY', host.id),
+        facePorts(5),
+        faceControls(),
+      ];
+    case 'dns':
+      return [
+        faceBrand('DNS', 'dns'),
+        facePorts(4),
+        faceGrill('wide'),
+        faceControls(),
+      ];
+    case 'admin':
+      return [
+        faceAnsibleLogo(),
+        faceGrill('wide'),
+        faceControls(),
+      ];
+    case 'backup':
+      return [
+        faceBays(12, 'shelf'),
+        faceControls(),
+      ];
+    case 'docker':
+      return [
+        faceDockerLogo(),
+        faceBays(8),
+        faceGrill('tall'),
+        faceControls(),
+      ];
+    case 'proxmox':
+      return [
+        faceBrand('PROXMOX', 'proxmox'),
+        faceBays(8),
+        faceGrill('tall'),
+        facePorts(2),
+      ];
+    case 'unmanaged':
+      return [];
+    default:
+      return [
+        faceBrand('SERVER', 'server'),
+        faceBays(8),
+        faceGrill('tall'),
+        faceControls(),
+      ];
+  }
+}
+
+function faceScreen(label, value) {
+  return element('div', { class: 'face-screen' },
+    element('span', { class: 'screen-label', text: label }),
+    element('span', { class: 'screen-value', text: value }),
+  );
+}
+
+function faceBrand(label, variant) {
+  return element('div', { class: `face-brand brand-${variant}` },
+    element('span', { class: 'brand-text', text: label }),
+  );
+}
+
+function faceDockerLogo() {
+  const icon = svg('svg', { viewBox: '0 0 64 42', class: 'brand-icon' },
+    svg('path', { d: 'M3 23h56c1.5 0 2.7-1 2.7-2.4 0-1.4-1.2-2.4-2.7-2.4H40v-5h10v5h11v7c0 7.2-5.8 13-13 13H25C13.8 38.2 5.8 32.4 3 23z', fill: 'currentColor' }),
+    svg('rect', { x: 20, y: 4, width: 8, height: 6, rx: 1, fill: 'currentColor' }),
+    svg('rect', { x: 30, y: 4, width: 8, height: 6, rx: 1, fill: 'currentColor' }),
+    svg('rect', { x: 40, y: 4, width: 8, height: 6, rx: 1, fill: 'currentColor' }),
+    svg('rect', { x: 30, y: 12, width: 8, height: 6, rx: 1, fill: 'currentColor' }),
+    svg('rect', { x: 20, y: 12, width: 8, height: 6, rx: 1, fill: 'currentColor' }),
+    svg('circle', { cx: 50, cy: 13, r: 2.5, fill: 'currentColor' }),
+  );
+  return element('div', { class: 'face-brand brand-docker' },
+    icon,
+    element('span', { class: 'brand-text', text: 'docker' }),
+  );
+}
+
+function faceAnsibleLogo() {
+  const icon = svg('svg', { viewBox: '0 0 32 32', class: 'brand-icon' },
+    svg('circle', { cx: 16, cy: 16, r: 15, fill: '#d32f2f' }),
+    svg('path', { d: 'M17.2 6.5 9.5 24.5h3.1l1.7-4.4h5.4l1.7 4.4h3.1L17.2 6.5zm0 5.9 2.2 5.5h-4.4l2.2-5.5z', fill: '#fff' }),
+  );
+  return element('div', { class: 'face-brand brand-ansible' },
+    icon,
+    element('span', { class: 'brand-text', text: 'ansible' }),
+  );
+}
+
+function faceGrill(size) {
+  return element('div', { class: `face-grill grill-${size}` });
+}
+
+function faceBays(count, variant) {
+  const bays = element('div', { class: `face-bays${variant ? ` bays-${variant}` : ''}` });
+  for (let index = 0; index < count; index += 1) {
+    bays.append(element('span', { class: 'drive-bay' }));
+  }
+  return bays;
+}
+
+function facePorts(count) {
+  const ports = element('div', { class: 'face-ports' });
+  for (let index = 0; index < count; index += 1) {
+    ports.append(element('span', { class: 'port-jack' }));
+  }
+  return ports;
+}
+
+function faceControls() {
+  return element('div', { class: 'face-controls' },
+    element('span', { class: 'face-dot green' }),
+    element('span', { class: 'face-dot amber' }),
+    element('span', { class: 'face-button' }),
+  );
+}
+
+function svg(tag, attrs = {}, ...children) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    node.setAttribute(key, String(value));
+  }
+  for (const child of children) {
+    node.append(child);
+  }
+  return node;
 }
 
 function serviceChip(service) {

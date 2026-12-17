@@ -145,6 +145,13 @@ its declared services become service lights. The inventory has no rack position
 yet, so units are ordered by role (gateway, proxmox, dns, backup, admin, docker,
 server) and then by id.
 
+Each unit renders a role-specific server front: gateways are 1U routers with a
+small display and network ports, dns appliances are 1U port/grill units, admin
+is a 1U Ansible unit, docker is 2U compute with drive bays and a Docker logo,
+backup is a 2U disk shelf, proxmox/server are 2U compute, and unmanaged is a
+plain 1U blank panel. The inventory below the front keeps the unit name, status,
+exposure, and service chips readable.
+
 Kuma monitor names are the join key:
 
 | Monitor | Meaning |
