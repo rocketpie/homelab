@@ -90,7 +90,10 @@ func New(cfg config.Config, st *store.Store, m mailer.Mailer, kumaSource kuma.So
 	mux.HandleFunc("POST /logout", app.withSameOrigin(app.logout(true)))
 
 	mux.HandleFunc("GET /{$}", app.requirePageSession(app.dashboardPage))
-	mux.HandleFunc("GET /admin", app.requireAdminPage(app.adminPage))
+	mux.HandleFunc("GET /settings", app.requirePageSession(app.settingsPage))
+	mux.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/settings", http.StatusMovedPermanently)
+	})
 	mux.HandleFunc("GET /health", app.health)
 	mux.HandleFunc("GET /api/state", app.requireAPISession(app.apiState))
 	mux.HandleFunc("GET /api/rack", app.requireAPISession(app.apiRack))
@@ -110,6 +113,8 @@ func New(cfg config.Config, st *store.Store, m mailer.Mailer, kumaSource kuma.So
 
 	mux.HandleFunc("GET /api/admin/sessions", app.requireAdminAPI(app.listSessions))
 	mux.HandleFunc("DELETE /api/admin/sessions/{id}", app.requireAdminAPI(app.withSameOrigin(app.revokeSession)))
+
+	mux.HandleFunc("GET /api/admin/kuma", app.requireAdminAPI(app.kumaStatus))
 
 	mux.HandleFunc("/", app.notFound)
 
@@ -220,22 +225,6 @@ func (a *App) requirePageSession(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func (a *App) requireAdminPage(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		session := a.sessionFrom(r)
-		if session == nil {
-			http.Redirect(w, r, "/login", http.StatusFound)
-			return
-		}
-		if !session.IsAdmin {
-			a.message(w, http.StatusForbidden, "Administrator access required",
-				"This account is not allowed to open the administration page.")
-			return
-		}
-		next(w, r)
-	}
-}
-
 //
 // Pages and common routes
 //
@@ -252,7 +241,7 @@ func (a *App) dashboardPage(w http.ResponseWriter, r *http.Request) {
 	a.page(w, http.StatusOK, "dashboard.html")
 }
 
-func (a *App) adminPage(w http.ResponseWriter, r *http.Request) {
+func (a *App) settingsPage(w http.ResponseWriter, r *http.Request) {
 	a.page(w, http.StatusOK, "admin.html")
 }
 
@@ -290,9 +279,6 @@ func (a *App) apiRack(w http.ResponseWriter, r *http.Request) {
 	}
 
 	view := rack.Build(declared, monitors, kumaAvailable)
-	if !kumaAvailable {
-		view.Message = "Kuma metrics are unavailable; blinkenlights are unknown."
-	}
 	a.jsonResponse(w, http.StatusOK, view)
 }
 

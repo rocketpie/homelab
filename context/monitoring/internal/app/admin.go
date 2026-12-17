@@ -35,6 +35,15 @@ type adminSessionResponse struct {
 	Current      bool   `json:"current"`
 }
 
+type kumaStatusResponse struct {
+	Available        bool   `json:"available"`
+	URL              string `json:"url"`
+	Username         string `json:"username"`
+	APIKeyConfigured bool   `json:"apiKeyConfigured"`
+	MonitorCount     int    `json:"monitorCount,omitempty"`
+	Error            string `json:"error,omitempty"`
+}
+
 type pendingLoginResponse struct {
 	ID        int64  `json:"id"`
 	Email     string `json:"email"`
@@ -353,6 +362,24 @@ func (a *App) revokeLoginRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.jsonResponse(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (a *App) kumaStatus(w http.ResponseWriter, r *http.Request) {
+	result := kumaStatusResponse{
+		URL:              a.cfg.KumaURL,
+		Username:         a.cfg.KumaUsername,
+		APIKeyConfigured: a.cfg.KumaAPIKey != "",
+	}
+	if a.kuma != nil {
+		monitors, err := a.kuma.Monitors(r.Context())
+		if err != nil {
+			result.Error = err.Error()
+		} else {
+			result.Available = true
+			result.MonitorCount = len(monitors)
+		}
+	}
+	a.jsonResponse(w, http.StatusOK, result)
 }
 
 func (a *App) listSessions(w http.ResponseWriter, r *http.Request) {

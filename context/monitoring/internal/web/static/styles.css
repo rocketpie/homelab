@@ -69,8 +69,20 @@ main,
   gap: 0.5rem 0.75rem;
   align-items: center;
   justify-content: space-between;
-  padding: 0.75rem 0;
+  padding: 0.5rem 0;
   border-bottom: 1px solid var(--line);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .topbar nav {
@@ -161,6 +173,38 @@ button.danger {
 .status {
   min-height: 1.5em;
   color: var(--muted);
+}
+
+.status:empty {
+  min-height: 0;
+}
+
+.detail-list {
+  display: grid;
+  gap: 0;
+  margin: 0.75rem 0 0;
+}
+
+.detail-list > div {
+  display: grid;
+  grid-template-columns: minmax(5.25rem, 38%) minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.35rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.detail-list dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.detail-list dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .grid {
@@ -310,7 +354,7 @@ section + section {
 
   .topbar {
     gap: 1rem;
-    padding: 1rem 0;
+    padding: 0.75rem 0;
   }
 
   .topbar nav {
@@ -385,16 +429,12 @@ section + section {
 /* Rack and blinkenlights */
 
 .rack-head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  align-items: flex-start;
-  justify-content: space-between;
-  margin-top: 1rem;
+  margin-top: 0.25rem;
 }
 
-.rack-head h1 {
-  margin: 0 0 0.25rem;
+.rack-meta {
+  margin: 0;
+  font-size: 0.85rem;
 }
 
 .connection {
@@ -420,7 +460,7 @@ section + section {
 .rack {
   display: grid;
   gap: 0.3rem;
-  margin: 1rem 0 2rem;
+  margin: 0.5rem 0 1.5rem;
   padding: 0.75rem 0.5rem;
   border: 1px solid #30363d;
   border-radius: 0.6rem;
@@ -990,7 +1030,12 @@ section + section {
 }
 
 @media (min-width: 48rem) {
+  .detail-list > div {
+    grid-template-columns: 10rem minmax(0, 1fr);
+  }
+
   .rack {
+    margin: 1rem 0 2rem;
     padding: 1rem 0.75rem;
   }
 

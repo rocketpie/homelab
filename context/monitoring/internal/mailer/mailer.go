@@ -69,7 +69,7 @@ func (m *logMailer) NotifyRegistration(_ context.Context, email string, admins [
 	body := strings.Join([]string{
 		fmt.Sprintf("%s asked for access to the monitoring page.", email),
 		"",
-		fmt.Sprintf("Approve or reject the request at %s/admin", m.publicURL),
+		fmt.Sprintf("Approve or reject the request at %s/settings", m.publicURL),
 		"Approval only adds the address to the allowlist; it does not sign anyone in.",
 	}, "\n")
 	return m.deliver(admins, "Monitoring access request", body)
@@ -180,7 +180,7 @@ func (m *smtpMailer) NotifyRegistration(ctx context.Context, email string, admin
 	body := strings.Join([]string{
 		fmt.Sprintf("%s asked for access to the monitoring page.", email),
 		"",
-		fmt.Sprintf("Approve or reject the request at %s/admin", m.publicURL),
+		fmt.Sprintf("Approve or reject the request at %s/settings", m.publicURL),
 		"Approval only adds the address to the allowlist; it does not sign anyone in.",
 	}, "\n")
 	return m.send(ctx, admins, "Monitoring access request", body)

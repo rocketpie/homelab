@@ -285,11 +285,16 @@ func TestUnauthenticatedGuards(t *testing.T) {
 		t.Fatalf("unexpected login page: %d %s", login.status, login.body)
 	}
 
-	for _, path := range []string{"/", "/admin"} {
+	for _, path := range []string{"/", "/settings"} {
 		response := env.do(t, "GET", path, nil, nil, nil)
 		if response.status != http.StatusFound || response.header.Get("Location") != "/login" {
 			t.Fatalf("%s: status %d location %q", path, response.status, response.header.Get("Location"))
 		}
+	}
+
+	legacy := env.do(t, "GET", "/admin", nil, nil, nil)
+	if legacy.status != http.StatusMovedPermanently || legacy.header.Get("Location") != "/settings" {
+		t.Fatalf("/admin redirect: status %d location %q", legacy.status, legacy.header.Get("Location"))
 	}
 
 	stateResponse := env.do(t, "GET", "/api/state", nil, nil, nil)
@@ -530,15 +535,44 @@ func TestNonAdminCannotOpenAdminSurfaces(t *testing.T) {
 	env.createUser(t, "user@example.com", false)
 	cookie := env.login(t, "user@example.com")
 
-	for _, path := range []string{"/api/admin/users", "/api/admin/logins", "/api/admin/requests", "/api/admin/sessions"} {
+	for _, path := range []string{"/api/admin/users", "/api/admin/logins", "/api/admin/requests", "/api/admin/sessions", "/api/admin/kuma"} {
 		if response := env.do(t, "GET", path, nil, cookie, nil); response.status != http.StatusForbidden {
 			t.Fatalf("%s status %d", path, response.status)
 		}
 	}
 
-	page := env.do(t, "GET", "/admin", nil, cookie, nil)
-	if page.status != http.StatusForbidden || !strings.Contains(string(page.body), "Administrator access required") {
-		t.Fatalf("admin page: %d %s", page.status, page.body)
+	page := env.do(t, "GET", "/settings", nil, cookie, nil)
+	if page.status != http.StatusOK || !strings.Contains(string(page.body), "Sign out") {
+		t.Fatalf("settings page: %d %s", page.status, page.body)
+	}
+}
+
+func TestSettingsKumaStatusReportsErrorAndAvailability(t *testing.T) {
+	env := newTestEnv(t)
+	env.createUser(t, "admin@example.com", true)
+	adminCookie := env.login(t, "admin@example.com")
+
+	env.kuma = fakeKuma{err: errKumaUnavailable}
+	env.restart(t)
+	var offline struct {
+		Available bool   `json:"available"`
+		URL       string `json:"url"`
+		Error     string `json:"error"`
+	}
+	env.do(t, "GET", "/api/admin/kuma", nil, adminCookie, nil).json(t, &offline)
+	if offline.Available || offline.Error == "" || offline.URL == "" {
+		t.Fatalf("unexpected offline Kuma status: %+v", offline)
+	}
+
+	env.kuma = fakeKuma{monitors: []kuma.Monitor{{Name: "host/gateway1", Status: "up"}}}
+	env.restart(t)
+	var online struct {
+		Available    bool `json:"available"`
+		MonitorCount int  `json:"monitorCount"`
+	}
+	env.do(t, "GET", "/api/admin/kuma", nil, adminCookie, nil).json(t, &online)
+	if !online.Available || online.MonitorCount != 1 {
+		t.Fatalf("unexpected online Kuma status: %+v", online)
 	}
 }
 

@@ -3,24 +3,38 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Administration · Monitoring</title>
+  <title>Settings · Monitoring</title>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
   <header class="topbar">
     <strong>Homelab monitoring</strong>
     <nav>
-      <a href="/">Status</a>
-      <span>Administration</span>
-      <button id="logout" type="button" class="link">Sign out</button>
+      <a href="/">Rack</a>
+      <span>Settings</span>
     </nav>
   </header>
 
   <main>
+    <h1>Settings</h1>
     <p id="message" class="status" role="status" aria-live="polite"></p>
 
     <section>
-      <h1>Allowlist</h1>
+      <h2>Account</h2>
+      <p id="account-email" class="muted"></p>
+      <button id="logout" type="button" class="danger">Sign out</button>
+    </section>
+
+    <section id="kuma-section" class="admin-only" hidden>
+      <h2>Kuma API</h2>
+      <p class="muted">
+        The rack blinkenlights use Kuma's Prometheus metrics endpoint.
+      </p>
+      <div id="kuma-details"></div>
+    </section>
+
+    <section class="admin-only" hidden>
+      <h2>Allowlist</h2>
       <form id="add-user" class="inline-form">
         <label for="new-email">E-mail</label>
         <input id="new-email" name="email" type="email" required>
@@ -34,7 +48,7 @@
       <div id="users"></div>
     </section>
 
-    <section>
+    <section class="admin-only" hidden>
       <h2>Open login requests</h2>
       <p class="muted">
         Pending sign-in attempts from browsers. Confirming one signs in the
@@ -43,7 +57,7 @@
       <div id="logins"></div>
     </section>
 
-    <section>
+    <section class="admin-only" hidden>
       <h2>Registration requests</h2>
       <p class="muted">
         Approval adds the address to the allowlist. The requester still has to
@@ -52,7 +66,7 @@
       <div id="requests"></div>
     </section>
 
-    <section>
+    <section class="admin-only" hidden>
       <h2>Active sessions</h2>
       <div id="sessions"></div>
     </section>

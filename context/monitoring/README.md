@@ -46,7 +46,7 @@ OAuth, JWT, or session library.
 
 - Browser cookies and confirmation codes are random values; only hashes are stored.
 - Unknown addresses become a registration request an administrator approves.
-- Pages redirect to `/login`; admin pages and APIs return 403 for non-admins.
+- Pages redirect to `/login`; settings is available to signed-in users, while admin APIs return 403 for non-admins.
 - Sessions persist in SQLite, so a restart or redeploy does not sign anyone out.
 
 Details: [`docs/authorization.md`](docs/authorization.md).
@@ -128,8 +128,10 @@ click-ops email notification UI, not through environment variables.
 | `GET /` | session | Rack with blinkenlights. |
 | `GET /api/rack` | session | Rack units, services, Kuma monitor status, external hosts, other checks. |
 | `GET /api/state` | session | Raw JSON contracts; debugging only. |
-| `GET /admin` | admin page | Allowlist, open logins, registration requests, sessions. |
+| `GET /settings` | session page | Sign out; admin sections for Kuma API status, allowlist, open logins, registration requests, sessions. |
+| `GET /admin` | redirect | Redirects to `/settings`. |
 | `GET /health` | public | Liveness only. |
+| `GET /api/admin/kuma` | admin API | Kuma metrics status, URL, key state, and error details. |
 | `GET/POST/PATCH/DELETE /api/admin/users[/:id]` | admin API | Allowlist and admin flag. |
 | `GET /api/admin/logins`, `POST …/:id/confirm`, `DELETE …/:id` | admin API | Open login requests. |
 | `GET /api/admin/requests`, `POST …/:id/approve`, `DELETE …/:id` | admin API | Registration approval. |

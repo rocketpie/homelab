@@ -145,7 +145,7 @@ in normally afterward.
   and clear the cookie (`Max-Age=0`).
 - Deleting a user revokes that address's authorized sessions and removes the
   allowlist entry, so existing cookies stop working on the next request.
-- An administrator can revoke any active session from `/admin`.
+- An administrator can revoke any active session from `/settings`.
 - Expired pending tokens, expired sessions, and registration requests older than
   30 days are cleaned up at startup and hourly.
 

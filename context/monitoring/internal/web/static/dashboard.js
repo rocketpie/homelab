@@ -1,19 +1,12 @@
 const rack = document.querySelector('#rack');
 const summary = document.querySelector('#summary');
 const inventoryMeta = document.querySelector('#inventory-meta');
-const kumaState = document.querySelector('#kuma-state');
 const message = document.querySelector('#message');
 const externalSection = document.querySelector('#external-section');
 const external = document.querySelector('#external');
 const otherSection = document.querySelector('#other-section');
 const otherChecks = document.querySelector('#other-checks');
 const commit = document.querySelector('#commit');
-const adminLink = document.querySelector('#admin-link');
-
-document.querySelector('#logout').addEventListener('click', async () => {
-  await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
-  window.location.assign('/login');
-});
 
 let loading = false;
 
@@ -21,14 +14,6 @@ start();
 
 async function start() {
   try {
-    const session = await getJSON('/api/session');
-    if (!session) {
-      return;
-    }
-    if (session.user.isAdmin) {
-      adminLink.hidden = false;
-    }
-
     await refresh();
     window.setInterval(refresh, 15000);
   } catch {
@@ -68,8 +53,6 @@ async function getJSON(url) {
 function render(view) {
   const hosts = view.hosts || [];
   message.textContent = view.message || '';
-  kumaState.textContent = view.kumaAvailable ? 'Kuma online' : 'Kuma offline';
-  kumaState.dataset.state = view.kumaAvailable ? 'online' : 'offline';
   inventoryMeta.textContent = view.generatedAt ? `· inventory ${formatDate(view.generatedAt)}` : '';
   commit.textContent = view.commit ? `· ${view.commit.slice(0, 7)}` : '';
 

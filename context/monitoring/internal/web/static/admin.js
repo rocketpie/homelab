@@ -1,4 +1,6 @@
 const message = document.querySelector('#message');
+const accountEmail = document.querySelector('#account-email');
+const kumaDetails = document.querySelector('#kuma-details');
 const usersRoot = document.querySelector('#users');
 const loginsRoot = document.querySelector('#logins');
 const requestsRoot = document.querySelector('#requests');
@@ -24,6 +26,18 @@ start();
 
 async function start() {
   try {
+    const session = await request('/api/session');
+    accountEmail.textContent = session.user.isAdmin
+      ? `${session.user.email} · Administrator`
+      : session.user.email;
+
+    if (!session.user.isAdmin) {
+      return;
+    }
+
+    for (const section of document.querySelectorAll('.admin-only')) {
+      section.hidden = false;
+    }
     await refresh();
   } catch (error) {
     setMessage(error.message);
@@ -31,17 +45,47 @@ async function start() {
 }
 
 async function refresh() {
-  const [users, logins, requests, sessions] = await Promise.all([
+  const [users, logins, requests, sessions, kuma] = await Promise.all([
     request('/api/admin/users'),
     request('/api/admin/logins'),
     request('/api/admin/requests'),
     request('/api/admin/sessions'),
+    request('/api/admin/kuma'),
   ]);
 
+  renderKuma(kuma);
   renderUsers(users.users);
   renderLogins(logins.logins);
   renderRequests(requests.requests);
   renderSessions(sessions.sessions);
+}
+
+function renderKuma(kuma) {
+  const rows = [
+    ['Status', kuma.available ? 'Online' : 'Offline'],
+    ['Metrics URL', kuma.url],
+    ['Username', kuma.username],
+    ['API key', kuma.apiKeyConfigured ? 'Configured' : 'Missing'],
+  ];
+  if (kuma.available) {
+    rows.push(['Monitors', String(kuma.monitorCount || 0)]);
+  }
+  if (kuma.error) {
+    rows.push(['Error', kuma.error]);
+  }
+
+  kumaDetails.replaceChildren(
+    element(
+      'dl',
+      { class: 'detail-list' },
+      ...rows.flatMap(([label, value]) => [
+        element('div', {},
+          element('dt', { text: label }),
+          element('dd', { text: value }),
+        ),
+      ]),
+    ),
+  );
 }
 
 function renderLogins(logins) {

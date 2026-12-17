@@ -11,21 +11,17 @@
     <strong>Homelab monitoring</strong>
     <nav>
       <a href="/">Rack</a>
-      <a href="/admin" id="admin-link" hidden>Administration</a>
-      <button id="logout" type="button" class="link">Sign out</button>
+      <a href="/settings">Settings</a>
     </nav>
   </header>
 
   <main>
     <div class="rack-head">
-      <div>
-        <h1>Rack</h1>
-        <p class="muted">
-          <span id="summary">Loading…</span>
-          <span id="inventory-meta"></span>
-        </p>
-      </div>
-      <div id="kuma-state" class="connection" data-state="unknown">Kuma unknown</div>
+      <h1 class="visually-hidden">Rack</h1>
+      <p class="muted rack-meta">
+        <span id="summary">Loading…</span>
+        <span id="inventory-meta"></span>
+      </p>
     </div>
 
     <p id="message" class="status" role="status" aria-live="polite"></p>
