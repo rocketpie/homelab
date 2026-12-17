@@ -60,9 +60,7 @@ function renderLogins(logins) {
             title: entry.user_agent || '',
             text: entry.user_agent || '—',
           }),
-          element(
-            'td',
-            { class: 'actions' },
+          actionsCell(
             element('button', {
               type: 'button',
               text: 'Confirm',
@@ -93,9 +91,7 @@ function renderUsers(users) {
           element('td', { text: user.name || '—' }),
           element('td', { text: user.isAdmin ? 'Administrator' : 'User' }),
           element('td', { text: formatDate(user.createdAt) }),
-          element(
-            'td',
-            { class: 'actions' },
+          actionsCell(
             element('button', {
               type: 'button',
               text: user.isAdmin ? 'Remove admin' : 'Make admin',
@@ -130,9 +126,7 @@ function renderRequests(requests) {
           element('td', { text: entry.email }),
           element('td', { text: formatDate(entry.created_at) }),
           element('td', { text: formatDate(entry.last_requested_at) }),
-          element(
-            'td',
-            { class: 'actions' },
+          actionsCell(
             element('button', {
               type: 'button',
               text: 'Approve',
@@ -158,8 +152,17 @@ function renderSessions(sessions) {
       sessions.map((session) =>
         element(
           'tr',
-          {},
-          element('td', { text: session.email }),
+          { class: session.current ? 'current-session' : '' },
+          element(
+            'td',
+            {},
+            element(
+              'span',
+              {},
+              session.email,
+              session.current ? element('span', { class: 'badge session-badge', text: 'this session' }) : '',
+            ),
+          ),
           element('td', { text: formatDate(session.authorized_at) }),
           element('td', { text: formatDate(session.last_seen_at) }),
           element('td', {
@@ -167,16 +170,16 @@ function renderSessions(sessions) {
             title: session.user_agent || '',
             text: session.user_agent || '—',
           }),
-          element(
-            'td',
-            { class: 'actions' },
-            element('button', {
-              type: 'button',
-              class: 'danger',
-              text: 'Revoke',
-              onclick: () => act(`/api/admin/sessions/${session.id}`, 'DELETE'),
-            }),
-          ),
+          session.current
+            ? actionsCell(element('span', { class: 'muted session-note', text: 'Current session' }))
+            : actionsCell(
+                element('button', {
+                  type: 'button',
+                  class: 'danger',
+                  text: 'Revoke',
+                  onclick: () => act(`/api/admin/sessions/${session.id}`, 'DELETE'),
+                }),
+              ),
         ),
       ),
     ),
@@ -210,16 +213,30 @@ async function request(url, options) {
   return body;
 }
 
+function actionsCell(...children) {
+  return element('td', {}, element('div', { class: 'actions' }, ...children));
+}
+
 function dataTable(headers, rows) {
   if (rows.length === 0) {
     return element('p', { class: 'muted', text: 'None.' });
   }
 
+  for (const row of rows) {
+    Array.from(row.children).forEach((cell, index) => {
+      cell.dataset.label = headers[index] || '';
+    });
+  }
+
   return element(
-    'table',
-    {},
-    element('thead', {}, element('tr', {}, ...headers.map((header) => element('th', { text: header })))),
-    element('tbody', {}, ...rows),
+    'div',
+    { class: 'table-wrap' },
+    element(
+      'table',
+      { class: 'data-table' },
+      element('thead', {}, element('tr', {}, ...headers.map((header) => element('th', { text: header })))),
+      element('tbody', {}, ...rows),
+    ),
   );
 }
 

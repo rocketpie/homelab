@@ -596,20 +596,34 @@ func TestAdminRevokesSession(t *testing.T) {
 
 	var sessions struct {
 		Sessions []struct {
-			ID    int64  `json:"id"`
-			Email string `json:"email"`
+			ID      int64  `json:"id"`
+			Email   string `json:"email"`
+			Current bool   `json:"current"`
 		} `json:"sessions"`
 	}
 	env.do(t, "GET", "/api/admin/sessions", nil, adminCookie, nil).json(t, &sessions)
 
-	var target int64
+	var target, currentID int64
 	for _, session := range sessions.Sessions {
 		if session.Email == "user@example.com" {
 			target = session.ID
 		}
+		if session.Email == "admin@example.com" {
+			if !session.Current {
+				t.Fatalf("admin session was not marked current: %+v", sessions)
+			}
+			currentID = session.ID
+		}
 	}
-	if target == 0 {
-		t.Fatalf("user session not listed: %+v", sessions)
+	if target == 0 || currentID == 0 {
+		t.Fatalf("sessions not listed: %+v", sessions)
+	}
+
+	if response := env.do(t, "DELETE", "/api/admin/sessions/"+itoa(currentID), nil, adminCookie, nil); response.status != http.StatusConflict {
+		t.Fatalf("self revoke status %d body %s", response.status, response.body)
+	}
+	if response := env.do(t, "GET", "/api/session", nil, adminCookie, nil); response.status != http.StatusOK {
+		t.Fatalf("admin session should survive self revoke attempt: %d", response.status)
 	}
 
 	if response := env.do(t, "DELETE", "/api/admin/sessions/"+itoa(target), nil, adminCookie, nil); response.status != http.StatusOK {

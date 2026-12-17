@@ -32,6 +32,7 @@ type adminSessionResponse struct {
 	LastSeenAt   string `json:"last_seen_at"`
 	UserAgent    string `json:"user_agent"`
 	IP           string `json:"ip"`
+	Current      bool   `json:"current"`
 }
 
 type pendingLoginResponse struct {
@@ -360,6 +361,7 @@ func (a *App) listSessions(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, err)
 		return
 	}
+	current := a.sessionFrom(r)
 	result := make([]adminSessionResponse, 0, len(sessions))
 	for _, session := range sessions {
 		lastSeen := ""
@@ -373,6 +375,7 @@ func (a *App) listSessions(w http.ResponseWriter, r *http.Request) {
 			LastSeenAt:   lastSeen,
 			UserAgent:    session.UserAgent,
 			IP:           session.IP,
+			Current:      current != nil && current.ID == session.ID,
 		})
 	}
 	a.jsonResponse(w, http.StatusOK, map[string]any{"sessions": result})
@@ -382,6 +385,10 @@ func (a *App) revokeSession(w http.ResponseWriter, r *http.Request) {
 	id, ok := idFrom(r)
 	if !ok {
 		a.jsonResponse(w, http.StatusNotFound, map[string]string{"error": "Session not found."})
+		return
+	}
+	if current := a.sessionFrom(r); current != nil && current.ID == id {
+		a.jsonResponse(w, http.StatusConflict, map[string]string{"error": "You cannot revoke your current session. Sign out instead."})
 		return
 	}
 	revoked, err := a.store.RevokeSessionByID(r.Context(), id)

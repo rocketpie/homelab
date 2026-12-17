@@ -33,17 +33,18 @@
 
 body {
   margin: 0;
-  padding: 0 1.25rem 3rem;
+  padding: 0 0.75rem 2rem;
   background: var(--bg);
   color: var(--text);
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  overflow-wrap: anywhere;
 }
 
 body.centered {
   display: grid;
   place-items: center;
   min-height: 100vh;
-  padding: 1.25rem;
+  padding: 1rem;
 }
 
 h1,
@@ -55,7 +56,9 @@ a {
   color: var(--accent);
 }
 
-main {
+main,
+.topbar {
+  width: 100%;
   max-width: 70rem;
   margin: 0 auto;
 }
@@ -63,18 +66,17 @@ main {
 .topbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 1rem;
+  gap: 0.5rem 0.75rem;
   align-items: center;
   justify-content: space-between;
-  max-width: 70rem;
-  margin: 0 auto;
-  padding: 1rem 0;
+  padding: 0.75rem 0;
   border-bottom: 1px solid var(--line);
 }
 
 .topbar nav {
   display: flex;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.75rem;
   align-items: center;
 }
 
@@ -102,6 +104,7 @@ label {
 input[type="email"],
 input[type="text"] {
   width: 100%;
+  min-width: 0;
   padding: 0.55rem 0.65rem;
   border: 1px solid var(--line);
   border-radius: 0.4rem;
@@ -142,11 +145,12 @@ button.danger {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+  min-width: 0;
 }
 
 .actions button {
   margin: 0;
-  padding: 0.3rem 0.55rem;
+  padding: 0.35rem 0.6rem;
   font-size: 0.85rem;
 }
 
@@ -192,8 +196,8 @@ button.danger {
 }
 
 .inline-form {
-  grid-template-columns: auto minmax(8rem, 1fr) auto minmax(6rem, 1fr) auto auto;
-  align-items: center;
+  grid-template-columns: 1fr;
+  align-items: stretch;
   gap: 0.6rem;
   margin-bottom: 1rem;
 }
@@ -206,45 +210,175 @@ button.danger {
   display: flex;
   gap: 0.35rem;
   align-items: center;
-  white-space: nowrap;
+  min-height: 2rem;
 }
 
-table {
+.table-wrap {
   width: 100%;
-  border-collapse: collapse;
+  min-width: 0;
+}
+
+.data-table {
+  width: 100%;
   font-size: 0.92rem;
 }
 
-th,
-td {
-  padding: 0.5rem 0.6rem;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  vertical-align: top;
+.data-table,
+.data-table tbody,
+.data-table tr,
+.data-table td {
+  display: block;
+  width: 100%;
 }
 
-th {
+.data-table thead {
+  display: none;
+}
+
+.data-table tr {
+  margin-bottom: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--panel);
+}
+
+.data-table tr.current-session {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.data-table td {
+  display: grid;
+  grid-template-columns: minmax(5.25rem, 38%) minmax(0, 1fr);
+  gap: 0.5rem;
+  align-items: start;
+  padding: 0.25rem 0;
+  border: 0;
+  text-align: right;
+}
+
+.data-table td::before {
+  content: attr(data-label);
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: 0.75rem;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  text-align: left;
+}
+
+.data-table td[data-label=""] {
+  display: block;
+  padding-top: 0.5rem;
+  text-align: left;
+}
+
+.data-table td[data-label=""]::before {
+  display: none;
+}
+
+.data-table .actions {
+  justify-content: flex-start;
+}
+
+.session-badge {
+  margin: 0 0 0 0.4rem;
+  padding: 0.05rem 0.4rem;
+  background: var(--ok-bg);
+  font-size: 0.68rem;
+  vertical-align: middle;
+}
+
+.session-note {
+  font-size: 0.85rem;
 }
 
 .truncate {
-  max-width: 22rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 section + section {
-  margin-top: 2.5rem;
+  margin-top: 1.75rem;
 }
 
-@media (max-width: 60rem) {
+@media (min-width: 40rem) {
+  body {
+    padding: 0 1.25rem 3rem;
+  }
+
+  .topbar {
+    gap: 1rem;
+    padding: 1rem 0;
+  }
+
+  .topbar nav {
+    gap: 1rem;
+  }
+}
+
+@media (min-width: 48rem) {
+  .data-table {
+    display: table;
+    border-collapse: collapse;
+  }
+
+  .data-table thead {
+    display: table-header-group;
+  }
+
+  .data-table tbody {
+    display: table-row-group;
+  }
+
+  .data-table tr {
+    display: table-row;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .data-table th,
+  .data-table td,
+  .data-table td[data-label=""] {
+    display: table-cell;
+    padding: 0.5rem 0.6rem;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .data-table th {
+    color: var(--muted);
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .data-table td::before {
+    display: none;
+  }
+
+  .data-table tr.current-session {
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+
+  .truncate {
+    max-width: 22rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 60rem) {
   .inline-form {
-    grid-template-columns: 1fr;
-    align-items: stretch;
+    grid-template-columns: auto minmax(8rem, 1fr) auto minmax(6rem, 1fr) auto auto;
+    align-items: center;
   }
 }
 
@@ -287,7 +421,7 @@ section + section {
   display: grid;
   gap: 0.35rem;
   margin: 1rem 0 2rem;
-  padding: 1rem;
+  padding: 0.5rem;
   border: 1px solid #30363d;
   border-radius: 0.6rem;
   background:
@@ -305,16 +439,24 @@ section + section {
 
 .rack-unit {
   display: grid;
-  grid-template-columns: 1.1rem minmax(9rem, 0.8fr) minmax(10rem, 1.6fr) auto;
-  gap: 0.9rem;
-  align-items: center;
+  grid-template-columns: 1.1rem minmax(0, 1fr) auto;
+  grid-template-areas:
+    "led name state"
+    "led services services";
+  gap: 0.35rem 0.65rem;
+  align-items: start;
   min-height: 3rem;
-  padding: 0.5rem 0.8rem;
+  padding: 0.6rem 0.65rem;
   border: 1px solid #30363d;
   border-left: 4px solid #6e7681;
   border-radius: 0.3rem;
   background: linear-gradient(180deg, #161b22, #10151c);
   color: #e6edf3;
+}
+
+.rack-unit > .led {
+  grid-area: led;
+  margin-top: 0.35rem;
 }
 
 .rack-unit[data-status="up"] {
@@ -334,6 +476,7 @@ section + section {
 }
 
 .unit-name {
+  grid-area: name;
   display: grid;
   gap: 0.1rem;
   min-width: 0;
@@ -350,28 +493,34 @@ section + section {
 }
 
 .unit-services {
+  grid-area: services;
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
+  min-width: 0;
 }
 
 .service-chip {
   display: inline-flex;
   gap: 0.35rem;
   align-items: center;
+  max-width: 100%;
   padding: 0.18rem 0.5rem;
   border: 1px solid #30363d;
   border-radius: 999px;
   background: #0d1117;
   color: #c9d1d9;
   font-size: 0.78rem;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .unit-state {
+  grid-area: state;
   justify-self: end;
+  align-self: start;
   color: #8b949e;
   font-size: 0.78rem;
+  text-align: right;
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
@@ -429,7 +578,7 @@ section + section {
 }
 
 .external-grid {
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  grid-template-columns: 1fr;
 }
 
 .external-unit {
@@ -458,11 +607,19 @@ section + section {
 
 .check-row {
   display: grid;
-  grid-template-columns: 1rem minmax(8rem, 1fr) auto;
-  gap: 0.6rem;
-  align-items: center;
-  padding: 0.3rem 0;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  grid-template-areas:
+    "led name"
+    "led detail";
+  gap: 0.15rem 0.6rem;
+  align-items: start;
+  padding: 0.4rem 0;
   border-top: 1px solid var(--line);
+}
+
+.check-row > .led {
+  grid-area: led;
+  margin-top: 0.35rem;
 }
 
 .check-row:first-of-type {
@@ -470,11 +627,14 @@ section + section {
 }
 
 .check-name {
+  grid-area: name;
+  min-width: 0;
   font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
   font-size: 0.84rem;
 }
 
 .check-detail {
+  grid-area: detail;
   color: var(--muted);
   font-size: 0.8rem;
 }
@@ -488,13 +648,39 @@ section + section {
   margin-left: 0.5rem;
 }
 
-@media (max-width: 48rem) {
+@media (min-width: 48rem) {
   .rack-unit {
-    grid-template-columns: 1.1rem 1fr auto;
+    grid-template-columns: 1.1rem minmax(9rem, 0.8fr) minmax(0, 1.6fr) auto;
+    grid-template-areas: "led name services state";
+    gap: 0.9rem;
+    align-items: center;
+    padding: 0.5rem 0.8rem;
   }
 
-  .unit-services {
-    grid-column: 1 / -1;
-    padding-left: 2rem;
+  .rack-unit > .led {
+    margin-top: 0;
+  }
+
+  .unit-state {
+    align-self: center;
+  }
+
+  .external-grid {
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  }
+
+  .check-row {
+    grid-template-columns: 1rem minmax(8rem, 1fr) auto;
+    grid-template-areas: "led name detail";
+    align-items: center;
+    padding: 0.3rem 0;
+  }
+
+  .check-row > .led {
+    margin-top: 0;
+  }
+
+  section + section {
+    margin-top: 2.5rem;
   }
 }
