@@ -365,6 +365,8 @@ section + section {
 @media (min-width: 48rem) {
   .data-table {
     display: table;
+    width: 100%;
+    table-layout: auto;
     border-collapse: collapse;
   }
 
@@ -374,10 +376,12 @@ section + section {
 
   .data-table tbody {
     display: table-row-group;
+    width: auto;
   }
 
   .data-table tr {
     display: table-row;
+    width: auto;
     margin: 0;
     padding: 0;
     border: 0;
@@ -390,6 +394,7 @@ section + section {
   .data-table td,
   .data-table td[data-label=""] {
     display: table-cell;
+    width: auto;
     padding: 0.5rem 0.6rem;
     border-bottom: 1px solid var(--line);
     text-align: left;
@@ -401,6 +406,7 @@ section + section {
     font-size: 0.8rem;
     text-transform: uppercase;
     letter-spacing: 0.04em;
+    white-space: nowrap;
   }
 
   .data-table td::before {
