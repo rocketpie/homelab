@@ -486,84 +486,77 @@ func (s *Store) LoginTokenByRaw(ctx context.Context, raw string) (LoginToken, er
 	return token, nil
 }
 
-// ConfirmLogin marks the browser token authorized when the browser also presents
-// a valid confirmation code for the same address. A code from an earlier
-// still-pending login is accepted with the newest browser token; the superseded
-// token is revoked.
-func (s *Store) ConfirmLogin(ctx context.Context, tokenRaw, codeRaw string, sessionTTL time.Duration, now time.Time) (bool, error) {
-	if tokenRaw == "" || codeRaw == "" {
-		return false, &AuthError{Message: "This sign-in link is incomplete."}
+type ConfirmResult struct {
+	OpenerMatches     bool
+	AlreadyAuthorized bool
+}
+
+// ConfirmLogin marks the browser token that requested the login authorized when
+// the confirmation code from its e-mail is presented. The browser that opens
+// the link does not need to be the requester and only gets a session cookie if
+// it already holds the requesting browser token.
+func (s *Store) ConfirmLogin(ctx context.Context, openerTokenRaw, codeRaw string, sessionTTL time.Duration, now time.Time) (ConfirmResult, error) {
+	if codeRaw == "" {
+		return ConfirmResult{}, &AuthError{Message: "This sign-in link is incomplete."}
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return false, err
+		return ConfirmResult{}, err
 	}
 	defer tx.Rollback()
 
-	var tokenID, tokenExpiresAt int64
-	var tokenEmail, tokenStatus string
+	var (
+		confirmationID        int64
+		confirmationExpiresAt int64
+		confirmationUsedAt    sql.NullInt64
+		ownerID               int64
+		ownerTokenHash        string
+		ownerStatus           string
+		ownerTokenExpiresAt   int64
+	)
 	err = tx.QueryRowContext(ctx,
-		`SELECT id, email, status, expires_at FROM login_tokens WHERE token_hash = ?`,
-		HashToken(tokenRaw)).Scan(&tokenID, &tokenEmail, &tokenStatus, &tokenExpiresAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, &AuthError{Message: "This sign-in link is not valid."}
-	}
-	if err != nil {
-		return false, err
-	}
-
-	switch tokenStatus {
-	case StatusRevoked:
-		return false, &AuthError{Message: "This sign-in link was revoked. Request a new one."}
-	case StatusAuthorized:
-		if err := tx.Commit(); err != nil {
-			return false, err
-		}
-		return true, nil
-	}
-	if tokenExpiresAt <= now.UTC().UnixMilli() {
-		return false, &AuthError{Message: "This sign-in link expired. Request a new one."}
-	}
-
-	var confirmationID, confirmationExpiresAt, ownerID int64
-	var ownerEmail, ownerStatus string
-	err = tx.QueryRowContext(ctx,
-		`SELECT c.id, c.expires_at, c.login_token_id, t.email, t.status
+		`SELECT c.id, c.expires_at, c.used_at, c.login_token_id,
+		        t.token_hash, t.status, t.expires_at
 		   FROM login_confirmations c
 		   JOIN login_tokens t ON t.id = c.login_token_id
-		  WHERE c.code_hash = ? AND c.used_at IS NULL`,
+		  WHERE c.code_hash = ?`,
 		HashToken(codeRaw)).Scan(
-		&confirmationID, &confirmationExpiresAt, &ownerID, &ownerEmail, &ownerStatus)
+		&confirmationID, &confirmationExpiresAt, &confirmationUsedAt,
+		&ownerID, &ownerTokenHash, &ownerStatus, &ownerTokenExpiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, &AuthError{Message: "This confirmation code is invalid or expired."}
+		return ConfirmResult{}, &AuthError{Message: "This confirmation code is invalid or expired."}
 	}
 	if err != nil {
-		return false, err
+		return ConfirmResult{}, err
+	}
+
+	openerMatches := openerTokenRaw != "" && HashToken(openerTokenRaw) == ownerTokenHash
+
+	if confirmationUsedAt.Valid {
+		if ownerStatus == StatusAuthorized {
+			if err := tx.Commit(); err != nil {
+				return ConfirmResult{}, err
+			}
+			return ConfirmResult{OpenerMatches: openerMatches, AlreadyAuthorized: true}, nil
+		}
+		return ConfirmResult{}, &AuthError{Message: "This confirmation code has already been used."}
 	}
 
 	if confirmationExpiresAt <= now.UTC().UnixMilli() ||
 		ownerStatus != StatusPending ||
-		!strings.EqualFold(ownerEmail, tokenEmail) {
-		return false, &AuthError{Message: "This confirmation code is invalid or expired."}
+		ownerTokenExpiresAt <= now.UTC().UnixMilli() {
+		return ConfirmResult{}, &AuthError{Message: "This confirmation code is invalid or expired."}
 	}
 
 	result, err := tx.ExecContext(ctx,
 		`UPDATE login_confirmations SET used_at = ? WHERE id = ? AND used_at IS NULL`,
 		now.UTC().UnixMilli(), confirmationID)
 	if err != nil {
-		return false, err
+		return ConfirmResult{}, err
 	}
 	if affected, _ := result.RowsAffected(); affected != 1 {
-		return false, &AuthError{Message: "This confirmation code has already been used."}
-	}
-
-	if ownerID != tokenID {
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE login_tokens SET status = ? WHERE id = ? AND status = ?`,
-			StatusRevoked, ownerID, StatusPending); err != nil {
-			return false, err
-		}
+		return ConfirmResult{}, &AuthError{Message: "This confirmation code has already been used."}
 	}
 
 	authorizedAt := now.UTC()
@@ -572,14 +565,95 @@ func (s *Store) ConfirmLogin(ctx context.Context, tokenRaw, codeRaw string, sess
 		    SET status = ?, authorized_at = ?, expires_at = ?, last_seen_at = ?
 		  WHERE id = ?`,
 		StatusAuthorized, authorizedAt.UnixMilli(),
-		authorizedAt.Add(sessionTTL).UnixMilli(), authorizedAt.UnixMilli(), tokenID); err != nil {
-		return false, err
+		authorizedAt.Add(sessionTTL).UnixMilli(), authorizedAt.UnixMilli(), ownerID); err != nil {
+		return ConfirmResult{}, err
 	}
 
 	if err := tx.Commit(); err != nil {
+		return ConfirmResult{}, err
+	}
+	return ConfirmResult{OpenerMatches: openerMatches}, nil
+}
+
+type PendingLogin struct {
+	ID        int64
+	Email     string
+	CreatedAt time.Time
+	ExpiresAt time.Time
+	UserAgent string
+	IP        string
+}
+
+func (s *Store) ListPendingLogins(ctx context.Context, now time.Time) ([]PendingLogin, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, email, created_at, expires_at, user_agent, ip
+		   FROM login_tokens
+		  WHERE status = ? AND expires_at > ?
+		  ORDER BY created_at DESC`,
+		StatusPending, now.UTC().UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var logins []PendingLogin
+	for rows.Next() {
+		var login PendingLogin
+		var createdAt, expiresAt int64
+		var userAgent, ip sql.NullString
+		if err := rows.Scan(&login.ID, &login.Email, &createdAt, &expiresAt, &userAgent, &ip); err != nil {
+			return nil, err
+		}
+		login.CreatedAt = time.UnixMilli(createdAt).UTC()
+		login.ExpiresAt = time.UnixMilli(expiresAt).UTC()
+		login.UserAgent = userAgent.String
+		login.IP = ip.String
+		logins = append(logins, login)
+	}
+	return logins, rows.Err()
+}
+
+func (s *Store) ConfirmPendingLogin(ctx context.Context, id int64, sessionTTL time.Duration, now time.Time) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
 		return false, err
 	}
-	return false, nil
+	defer tx.Rollback()
+
+	authorizedAt := now.UTC()
+	result, err := tx.ExecContext(ctx,
+		`UPDATE login_tokens
+		    SET status = ?, authorized_at = ?, expires_at = ?, last_seen_at = ?
+		  WHERE id = ? AND status = ? AND expires_at > ?`,
+		StatusAuthorized, authorizedAt.UnixMilli(),
+		authorizedAt.Add(sessionTTL).UnixMilli(), authorizedAt.UnixMilli(),
+		id, StatusPending, authorizedAt.UnixMilli())
+	if err != nil {
+		return false, err
+	}
+	if affected, _ := result.RowsAffected(); affected != 1 {
+		return false, nil
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE login_confirmations SET used_at = ? WHERE login_token_id = ? AND used_at IS NULL`,
+		authorizedAt.UnixMilli(), id); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (s *Store) RevokePendingLogin(ctx context.Context, id int64) (bool, error) {
+	result, err := s.db.ExecContext(ctx,
+		`UPDATE login_tokens SET status = ? WHERE id = ? AND status = ?`,
+		StatusRevoked, id, StatusPending)
+	if err != nil {
+		return false, err
+	}
+	affected, _ := result.RowsAffected()
+	return affected == 1, nil
 }
 
 // SessionByToken resolves a browser token to a signed-in user. Deleting the

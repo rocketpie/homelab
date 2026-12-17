@@ -5,8 +5,10 @@
 -- never a second source of truth for probes, backups, inventory, or findings.
 --
 -- A login token is a browser-bound session. It starts as 'pending' and becomes
--- 'authorized' only after the matching confirmation code from the e-mail is
--- presented by the same browser. Only SHA-256 hashes are stored.
+-- 'authorized' only after the confirmation code created for that token is
+-- presented, or an administrator confirms the pending request. Opening the
+-- e-mail link in another browser authorizes the requesting browser token, not
+-- the opener. Only SHA-256 hashes are stored.
 --
 -- Timestamps are Unix milliseconds (UTC). PRAGMA user_version is 1.
 

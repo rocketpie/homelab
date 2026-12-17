@@ -53,7 +53,7 @@ func (m *logMailer) SendLoginCode(_ context.Context, to, code string, expiresMin
 	body := strings.Join([]string{
 		"Someone asked to sign in to the homelab monitoring page with this address.",
 		"",
-		"Open this link in the browser that made the request:",
+		"Open this link to confirm the sign-in request:",
 		link,
 		"",
 		fmt.Sprintf("The link expires in %d minutes and works once.", expiresMinutes),
@@ -164,7 +164,7 @@ func (m *smtpMailer) SendLoginCode(ctx context.Context, to, code string, expires
 	body := strings.Join([]string{
 		"Someone asked to sign in to the homelab monitoring page with this address.",
 		"",
-		"Open this link in the browser that made the request:",
+		"Open this link to confirm the sign-in request:",
 		link,
 		"",
 		fmt.Sprintf("The link expires in %d minutes and works once.", expiresMinutes),

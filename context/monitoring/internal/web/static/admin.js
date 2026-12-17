@@ -1,5 +1,6 @@
 const message = document.querySelector('#message');
 const usersRoot = document.querySelector('#users');
+const loginsRoot = document.querySelector('#logins');
 const requestsRoot = document.querySelector('#requests');
 const sessionsRoot = document.querySelector('#sessions');
 
@@ -30,15 +31,54 @@ async function start() {
 }
 
 async function refresh() {
-  const [users, requests, sessions] = await Promise.all([
+  const [users, logins, requests, sessions] = await Promise.all([
     request('/api/admin/users'),
+    request('/api/admin/logins'),
     request('/api/admin/requests'),
     request('/api/admin/sessions'),
   ]);
 
   renderUsers(users.users);
+  renderLogins(logins.logins);
   renderRequests(requests.requests);
   renderSessions(sessions.sessions);
+}
+
+function renderLogins(logins) {
+  loginsRoot.replaceChildren(
+    dataTable(
+      ['E-mail', 'Requested', 'Expires', 'Client', ''],
+      logins.map((entry) =>
+        element(
+          'tr',
+          {},
+          element('td', { text: entry.email }),
+          element('td', { text: formatDate(entry.created_at) }),
+          element('td', { text: formatDate(entry.expires_at) }),
+          element('td', {
+            class: 'truncate',
+            title: entry.user_agent || '',
+            text: entry.user_agent || '—',
+          }),
+          element(
+            'td',
+            { class: 'actions' },
+            element('button', {
+              type: 'button',
+              text: 'Confirm',
+              onclick: () => act(`/api/admin/logins/${entry.id}/confirm`, 'POST'),
+            }),
+            element('button', {
+              type: 'button',
+              class: 'danger',
+              text: 'Revoke',
+              onclick: () => act(`/api/admin/logins/${entry.id}`, 'DELETE'),
+            }),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 function renderUsers(users) {

@@ -330,36 +330,33 @@ func TestUnknownAddressBecomesRegistrationRequest(t *testing.T) {
 	}
 }
 
-func TestMagicLinkRequiresBrowserTokenAndCode(t *testing.T) {
+func TestMagicLinkAuthorizesRequestingBrowser(t *testing.T) {
 	env := newTestEnv(t)
 	env.createUser(t, "admin@example.com", true)
 
-	response := env.do(t, "POST", "/api/auth/request", map[string]string{"email": "admin@example.com"}, nil, nil)
-	if response.status != http.StatusAccepted {
-		t.Fatalf("request status %d", response.status)
-	}
-	cookie := cookieNamed(response.cookies, env.cfg.CookieName)
-	code := env.mail.lastCode(t, "admin@example.com")
+	requestCookie, code := env.requestCode(t, "admin@example.com")
+	openerCookie, _ := env.requestCode(t, "admin@example.com")
 
-	noCookie := env.do(t, "GET", "/auth/confirm?c="+url.QueryEscape(code), nil, nil, nil)
-	if noCookie.status != http.StatusBadRequest || !strings.Contains(string(noCookie.body), "same browser") {
-		t.Fatalf("code without cookie: %d %s", noCookie.status, noCookie.body)
-	}
-
-	wrongCode := env.do(t, "GET", "/auth/confirm?c=wrong", nil, cookie, nil)
+	wrongCode := env.do(t, "GET", "/auth/confirm?c=wrong", nil, requestCookie, nil)
 	if wrongCode.status != http.StatusBadRequest {
 		t.Fatalf("wrong code status %d", wrongCode.status)
 	}
 
-	confirmed := env.do(t, "GET", "/auth/confirm?c="+url.QueryEscape(code), nil, cookie, nil)
-	if confirmed.status != http.StatusSeeOther || confirmed.header.Get("Location") != "/" {
-		t.Fatalf("confirm: %d %q", confirmed.status, confirmed.header.Get("Location"))
+	// Opening the link in another browser authorizes the requesting browser,
+	// not the browser that opened the link.
+	confirmed := env.do(t, "GET", "/auth/confirm?c="+url.QueryEscape(code), nil, openerCookie, nil)
+	if confirmed.status != http.StatusOK || !strings.Contains(string(confirmed.body), "confirmed") {
+		t.Fatalf("confirm from opener: %d %s", confirmed.status, confirmed.body)
 	}
 
-	sessionResponse := env.do(t, "GET", "/api/session", nil, cookie, nil)
-	if sessionResponse.status != http.StatusOK {
-		t.Fatalf("session status %d", sessionResponse.status)
+	if response := env.do(t, "GET", "/api/session", nil, openerCookie, nil); response.status != http.StatusUnauthorized {
+		t.Fatalf("opener should not have a session, status %d", response.status)
 	}
+	sessionResponse := env.do(t, "GET", "/api/session", nil, requestCookie, nil)
+	if sessionResponse.status != http.StatusOK {
+		t.Fatalf("requesting browser session status %d", sessionResponse.status)
+	}
+
 	var session struct {
 		Authenticated bool `json:"authenticated"`
 		User          struct {
@@ -372,40 +369,56 @@ func TestMagicLinkRequiresBrowserTokenAndCode(t *testing.T) {
 		t.Fatalf("unexpected session: %+v", session)
 	}
 
-	dashboard := env.do(t, "GET", "/", nil, cookie, nil)
+	dashboard := env.do(t, "GET", "/", nil, requestCookie, nil)
 	if dashboard.status != http.StatusOK || !strings.Contains(string(dashboard.body), `id="rack"`) {
 		t.Fatalf("rack page: %d %s", dashboard.status, dashboard.body)
 	}
-	script := env.do(t, "GET", "/static/dashboard.js", nil, cookie, nil)
+	script := env.do(t, "GET", "/static/dashboard.js", nil, requestCookie, nil)
 	if script.status != http.StatusOK {
 		t.Fatalf("dashboard script: %d", script.status)
 	}
 }
 
-func TestOlderCodeWorksWithNewestBrowserToken(t *testing.T) {
+func TestMagicLinkInRequestingBrowserRedirects(t *testing.T) {
 	env := newTestEnv(t)
 	env.createUser(t, "admin@example.com", true)
 
-	firstCookie, firstCode := env.requestCode(t, "admin@example.com")
-	secondCookie, _ := env.requestCode(t, "admin@example.com")
+	cookie, code := env.requestCode(t, "admin@example.com")
+	confirmed := env.do(t, "GET", "/auth/confirm?c="+url.QueryEscape(code), nil, cookie, nil)
+	if confirmed.status != http.StatusSeeOther || confirmed.header.Get("Location") != "/" {
+		t.Fatalf("confirm: %d %q", confirmed.status, confirmed.header.Get("Location"))
+	}
+	if response := env.do(t, "GET", "/api/session", nil, cookie, nil); response.status != http.StatusOK {
+		t.Fatalf("session status %d", response.status)
+	}
+}
 
-	if firstCookie.Value == secondCookie.Value {
-		t.Fatal("expected two independent browser tokens")
-	}
+func TestMagicLinkWithoutCookieStillAuthorizesRequestingBrowser(t *testing.T) {
+	env := newTestEnv(t)
+	env.createUser(t, "admin@example.com", true)
 
-	confirmed := env.do(t, "GET", "/auth/confirm?c="+url.QueryEscape(firstCode), nil, secondCookie, nil)
-	if confirmed.status != http.StatusSeeOther {
-		t.Fatalf("stale code with newest token: %d", confirmed.status)
+	cookie, code := env.requestCode(t, "admin@example.com")
+	confirmed := env.do(t, "GET", "/auth/confirm?c="+url.QueryEscape(code), nil, nil, nil)
+	if confirmed.status != http.StatusOK || !strings.Contains(string(confirmed.body), "confirmed") {
+		t.Fatalf("confirm without cookie: %d %s", confirmed.status, confirmed.body)
 	}
+	if response := env.do(t, "GET", "/api/session", nil, cookie, nil); response.status != http.StatusOK {
+		t.Fatalf("requesting browser session status %d", response.status)
+	}
+}
 
-	if response := env.do(t, "GET", "/api/session", nil, secondCookie, nil); response.status != http.StatusOK {
-		t.Fatalf("newest token session status %d", response.status)
+func TestMagicLinkReplayIsIdempotent(t *testing.T) {
+	env := newTestEnv(t)
+	env.createUser(t, "admin@example.com", true)
+
+	cookie, code := env.requestCode(t, "admin@example.com")
+	first := env.do(t, "GET", "/auth/confirm?c="+url.QueryEscape(code), nil, cookie, nil)
+	if first.status != http.StatusSeeOther {
+		t.Fatalf("first confirm status %d", first.status)
 	}
-	if response := env.do(t, "GET", "/api/session", nil, firstCookie, nil); response.status != http.StatusUnauthorized {
-		t.Fatalf("superseded token session status %d", response.status)
-	}
-	if response := env.do(t, "GET", "/auth/confirm?c="+url.QueryEscape(firstCode), nil, firstCookie, nil); response.status != http.StatusBadRequest {
-		t.Fatalf("reused code status %d", response.status)
+	second := env.do(t, "GET", "/auth/confirm?c="+url.QueryEscape(code), nil, cookie, nil)
+	if second.status != http.StatusSeeOther {
+		t.Fatalf("replay confirm status %d", second.status)
 	}
 }
 
@@ -458,12 +471,66 @@ func TestAdminApprovalOnlyAddsTheAddress(t *testing.T) {
 	env.requestCode(t, stranger)
 }
 
+func TestAdminListsAndConfirmsOpenLoginRequest(t *testing.T) {
+	env := newTestEnv(t)
+	env.createUser(t, "admin@example.com", true)
+	env.createUser(t, "user@example.com", false)
+	adminCookie := env.login(t, "admin@example.com")
+	userCookie, _ := env.requestCode(t, "user@example.com")
+
+	var logins struct {
+		Logins []struct {
+			ID    int64  `json:"id"`
+			Email string `json:"email"`
+		} `json:"logins"`
+	}
+	env.do(t, "GET", "/api/admin/logins", nil, adminCookie, nil).json(t, &logins)
+	if len(logins.Logins) != 1 || logins.Logins[0].Email != "user@example.com" {
+		t.Fatalf("unexpected open logins: %+v", logins)
+	}
+
+	confirmed := env.do(t, "POST",
+		"/api/admin/logins/"+itoa(logins.Logins[0].ID)+"/confirm", nil, adminCookie, nil)
+	if confirmed.status != http.StatusOK {
+		t.Fatalf("confirm login request status %d body %s", confirmed.status, confirmed.body)
+	}
+	if response := env.do(t, "GET", "/api/session", nil, userCookie, nil); response.status != http.StatusOK {
+		t.Fatalf("confirmed browser session status %d", response.status)
+	}
+}
+
+func TestAdminRevokesOpenLoginRequest(t *testing.T) {
+	env := newTestEnv(t)
+	env.createUser(t, "admin@example.com", true)
+	env.createUser(t, "user@example.com", false)
+	adminCookie := env.login(t, "admin@example.com")
+	userCookie, _ := env.requestCode(t, "user@example.com")
+
+	var logins struct {
+		Logins []struct {
+			ID int64 `json:"id"`
+		} `json:"logins"`
+	}
+	env.do(t, "GET", "/api/admin/logins", nil, adminCookie, nil).json(t, &logins)
+	if len(logins.Logins) != 1 {
+		t.Fatalf("unexpected open logins: %+v", logins)
+	}
+	revoked := env.do(t, "DELETE",
+		"/api/admin/logins/"+itoa(logins.Logins[0].ID), nil, adminCookie, nil)
+	if revoked.status != http.StatusOK {
+		t.Fatalf("revoke login request status %d body %s", revoked.status, revoked.body)
+	}
+	if response := env.do(t, "GET", "/api/session", nil, userCookie, nil); response.status != http.StatusUnauthorized {
+		t.Fatalf("revoked browser session status %d", response.status)
+	}
+}
+
 func TestNonAdminCannotOpenAdminSurfaces(t *testing.T) {
 	env := newTestEnv(t)
 	env.createUser(t, "user@example.com", false)
 	cookie := env.login(t, "user@example.com")
 
-	for _, path := range []string{"/api/admin/users", "/api/admin/requests", "/api/admin/sessions"} {
+	for _, path := range []string{"/api/admin/users", "/api/admin/logins", "/api/admin/requests", "/api/admin/sessions"} {
 		if response := env.do(t, "GET", path, nil, cookie, nil); response.status != http.StatusForbidden {
 			t.Fatalf("%s status %d", path, response.status)
 		}

@@ -92,13 +92,6 @@ func (a *App) requestLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) confirmLogin(w http.ResponseWriter, r *http.Request) {
-	raw := a.cookieToken(r)
-	if raw == "" {
-		a.message(w, http.StatusBadRequest, "Open this link in the same browser",
-			"For safety, the sign-in link only works in the browser that asked for it. Start again from the sign-in page.")
-		return
-	}
-
 	code := r.URL.Query().Get("c")
 	if code == "" || len(code) > 512 {
 		a.message(w, http.StatusBadRequest, "This sign-in link is incomplete",
@@ -106,8 +99,10 @@ func (a *App) confirmLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := a.store.ConfirmLogin(
-		r.Context(), raw, code, a.sessionTTL(), time.Now().UTC()); err != nil {
+	raw := a.cookieToken(r)
+	result, err := a.store.ConfirmLogin(
+		r.Context(), raw, code, a.sessionTTL(), time.Now().UTC())
+	if err != nil {
 		var authErr *store.AuthError
 		if errors.As(err, &authErr) {
 			a.message(w, http.StatusBadRequest, "Could not sign in", authErr.Message)
@@ -117,8 +112,14 @@ func (a *App) confirmLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	a.setSessionCookie(w, raw, a.cfg.SessionDays*24*60*60)
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	if result.OpenerMatches {
+		a.setSessionCookie(w, raw, a.cfg.SessionDays*24*60*60)
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+
+	a.message(w, http.StatusOK, "Sign-in confirmed",
+		"Return to the browser that requested the sign-in. That browser will continue automatically.")
 }
 
 func (a *App) authStatus(w http.ResponseWriter, r *http.Request) {

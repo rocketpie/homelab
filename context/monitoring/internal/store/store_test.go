@@ -62,12 +62,12 @@ func TestConfirmLoginFlow(t *testing.T) {
 		requireAuthError(t, err)
 	}
 
-	already, err := database.ConfirmLogin(ctx, raw, code, 30*24*time.Hour, now.Add(time.Minute))
+	confirmed, err := database.ConfirmLogin(ctx, raw, code, 30*24*time.Hour, now.Add(time.Minute))
 	if err != nil {
 		t.Fatalf("confirm login: %v", err)
 	}
-	if already {
-		t.Fatal("first confirmation reported already authorized")
+	if confirmed.AlreadyAuthorized || !confirmed.OpenerMatches {
+		t.Fatalf("unexpected confirmation result: %+v", confirmed)
 	}
 
 	session, err := database.SessionByToken(ctx, raw, now.Add(time.Minute))
@@ -78,34 +78,95 @@ func TestConfirmLoginFlow(t *testing.T) {
 		t.Fatalf("unexpected session: %+v", session)
 	}
 
-	already, err = database.ConfirmLogin(ctx, raw, code, 30*24*time.Hour, now.Add(2*time.Minute))
-	if err != nil || !already {
-		t.Fatalf("replayed confirmation: already=%v err=%v", already, err)
+	replayed, err := database.ConfirmLogin(ctx, raw, code, 30*24*time.Hour, now.Add(2*time.Minute))
+	if err != nil || !replayed.AlreadyAuthorized || !replayed.OpenerMatches {
+		t.Fatalf("replayed confirmation: %+v err=%v", replayed, err)
 	}
 }
 
-func TestOlderCodeWorksWithNewestBrowserToken(t *testing.T) {
+func TestConfirmationAuthorizesRequestingBrowserNotOpener(t *testing.T) {
 	database := testStore(t)
 	ctx := context.Background()
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
 	testUser(t, database, now)
-	firstRaw, firstCode, _ := newLogin(t, database, "admin@example.com", now)
-	secondRaw, _, _ := newLogin(t, database, "admin@example.com", now.Add(time.Minute))
+	requestingRaw, requestingCode, _ := newLogin(t, database, "admin@example.com", now)
+	openerRaw, _, _ := newLogin(t, database, "admin@example.com", now.Add(time.Minute))
 
-	if _, err := database.ConfirmLogin(ctx, secondRaw, firstCode, 30*24*time.Hour, now.Add(2*time.Minute)); err != nil {
-		t.Fatalf("stale code with newest token: %v", err)
+	result, err := database.ConfirmLogin(
+		ctx, openerRaw, requestingCode, 30*24*time.Hour, now.Add(2*time.Minute))
+	if err != nil {
+		t.Fatalf("confirm from another browser: %v", err)
+	}
+	if result.OpenerMatches || result.AlreadyAuthorized {
+		t.Fatalf("opener should not be matched or authorized: %+v", result)
 	}
 
-	if _, err := database.SessionByToken(ctx, secondRaw, now.Add(2*time.Minute)); err != nil {
-		t.Fatalf("newest token should be authorized: %v", err)
+	if _, err := database.SessionByToken(ctx, requestingRaw, now.Add(2*time.Minute)); err != nil {
+		t.Fatalf("requesting browser should be authorized: %v", err)
 	}
-	if _, err := database.SessionByToken(ctx, firstRaw, now.Add(2*time.Minute)); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("superseded token should be revoked, got %v", err)
+	if _, err := database.SessionByToken(ctx, openerRaw, now.Add(2*time.Minute)); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("opener browser should not have a session, got %v", err)
+	}
+	openerToken, err := database.LoginTokenByRaw(ctx, openerRaw)
+	if err != nil {
+		t.Fatalf("load opener token: %v", err)
+	}
+	if openerToken.Status != StatusPending {
+		t.Fatalf("opener token should remain pending, got %q", openerToken.Status)
 	}
 
-	if _, err := database.ConfirmLogin(ctx, firstRaw, firstCode, 30*24*time.Hour, now.Add(3*time.Minute)); err == nil {
-		t.Fatal("spent code authorized a revoked token")
+	replayed, err := database.ConfirmLogin(
+		ctx, openerRaw, requestingCode, 30*24*time.Hour, now.Add(3*time.Minute))
+	if err != nil || !replayed.AlreadyAuthorized || replayed.OpenerMatches {
+		t.Fatalf("replayed confirmation from opener: %+v err=%v", replayed, err)
+	}
+}
+
+func TestAdminConfirmsPendingLoginRequest(t *testing.T) {
+	database := testStore(t)
+	ctx := context.Background()
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+
+	testUser(t, database, now)
+	raw, _, token := newLogin(t, database, "admin@example.com", now)
+
+	pending, err := database.ListPendingLogins(ctx, now.Add(time.Minute))
+	if err != nil {
+		t.Fatalf("list pending logins: %v", err)
+	}
+	if len(pending) != 1 || pending[0].ID != token.ID {
+		t.Fatalf("unexpected pending logins: %+v", pending)
+	}
+
+	confirmed, err := database.ConfirmPendingLogin(ctx, token.ID, 30*24*time.Hour, now.Add(time.Minute))
+	if err != nil || !confirmed {
+		t.Fatalf("confirm pending login: confirmed=%v err=%v", confirmed, err)
+	}
+	if _, err := database.SessionByToken(ctx, raw, now.Add(time.Minute)); err != nil {
+		t.Fatalf("confirmed browser should have a session: %v", err)
+	}
+	pending, err = database.ListPendingLogins(ctx, now.Add(time.Minute))
+	if err != nil || len(pending) != 0 {
+		t.Fatalf("confirmed request still pending: %+v err=%v", pending, err)
+	}
+}
+
+func TestAdminRevokesPendingLoginRequest(t *testing.T) {
+	database := testStore(t)
+	ctx := context.Background()
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+
+	testUser(t, database, now)
+	raw, _, token := newLogin(t, database, "admin@example.com", now)
+
+	revoked, err := database.RevokePendingLogin(ctx, token.ID)
+	if err != nil || !revoked {
+		t.Fatalf("revoke pending login: revoked=%v err=%v", revoked, err)
+	}
+	current, err := database.LoginTokenByRaw(ctx, raw)
+	if err != nil || current.Status != StatusRevoked {
+		t.Fatalf("token after revoke: %+v err=%v", current, err)
 	}
 }
 

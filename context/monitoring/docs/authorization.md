@@ -16,9 +16,11 @@ Dependencies: the Go standard library (`net/http`, `net/smtp`, `crypto/rand`,
 
 SQLite is the source of truth for users and sessions. A browser token (the
 pending session cookie) and a separate confirmation code (in the e-mail) are two
-independent 256-bit random values. Only SHA-256 hashes are stored. Unknown
-e-mail addresses do not get a link; they become a registration request that an
-administrator must approve.
+independent 256-bit random values. Only SHA-256 hashes are stored. The
+confirmation code is bound to the login token that requested it: opening the
+e-mail link authorizes the requesting browser token, not the browser that opened
+the link. Unknown e-mail addresses do not get a link; they become a registration
+request that an administrator must approve.
 
 The e-mail string is the identity everywhere. There is no `user_id` in the
 session model, and deleting a `users` row immediately invalidates that address's
@@ -99,21 +101,27 @@ browser                         app                            smtp
    |                              |  mail "link?c=B" ----------->|
    |                              |                              |
    |  GET /auth/confirm?c=B       |                              |
-   |  cookie A ------------------>|  hash A + hash B             |
-   |                              |  mark B used, A authorized   |
-   |<-- 303 / + session cookie ---|                              |
+   |  any browser --------------->|  lookup confirmation B       |
+   |                              |  mark B used, token A        |
+   |                              |  authorized server-side      |
+   |<-- confirmed / session ------|                              |
+   |  GET /api/auth/status        |                              |
+   |  cookie A ------------------>|  token A is authorized       |
+   |  (polling)                   |                              |
+   |<-- 200 authorized + session -|                              |
 ```
 
 - A and B are generated from 32 bytes of `crypto/rand` and are independent.
-- The cookie alone cannot sign in; the e-mail alone cannot sign in.
-- A code from an earlier still-pending request for the same address is accepted
-  with the newest browser token, so clicking an older message after requesting a
-  second link still works. The superseded pending token is revoked.
-- Opening the confirmation link twice with an already-authorized token redirects
-  to `/` without consuming anything.
-- The route is a `GET` because it is an e-mail link. It is safe to prefetch only
-  in the sense that a scanner without the cookie cannot complete it; it must
-  never be converted into a link that authorizes on its own.
+- Each confirmation code is bound to its requesting login token. The browser
+  that opens the link only receives a session cookie if it already holds token
+  A; otherwise it gets a confirmation page and token A signs in when it polls.
+- Another browser's pending token is not authorized or revoked when it opens a
+  different request's link.
+- Opening the confirmation link twice after the requesting token is already
+  authorized is idempotent.
+- The route is a `GET` because it is an e-mail link. Mail scanners or link
+  previewers can complete a login that was requested, so the pending-browser
+  token remains the only way to receive the session in that browser.
 
 ### Unknown address
 
@@ -158,6 +166,7 @@ monitoring data is the same for every signed-in user.
 Admins can:
 
 - add, rename, promote/demote, and remove allowlist entries;
+- view open login requests and confirm or revoke them;
 - approve or reject registration requests;
 - list active sessions and revoke them.
 
@@ -174,8 +183,9 @@ Guards:
 
 | Threat | Mitigation | Residual risk |
 | --- | --- | --- |
-| Link prefetch / scanner in a mail gateway | Confirmation requires the browser cookie; code is bound to that token | A scanner running inside the user's browser can complete the flow |
-| Forwarded or leaked e-mail | Code alone is useless without the cookie | Cookie theft (`HttpOnly` blocks script access, not malware) |
+| Link prefetch / scanner in a mail gateway | The opener gets no session; only the pending requesting browser token is authorized | A scanner can complete a login a user requested |
+| Forwarded or leaked e-mail | Opening the link authorizes only the pending requesting browser token, never the opener | An attacker with the link can authorize a request the victim started |
+| Opened in another browser | The opener only receives a confirmation page; sessions require the requesting browser token | Cookie theft (`HttpOnly` blocks script access, not malware) |
 | Database or backup leak | Only SHA-256 hashes; 256-bit random values | Offline guessing is infeasible |
 | Address enumeration | Identical `202` for known and unknown; no mail and no cookie for unknown | Timing differences are theoretically observable |
 | CSRF | `SameSite=Lax` cookie, JSON-only mutating APIs, `Origin` check | A same-site XSS would bypass it; CSP and external scripts reduce that |

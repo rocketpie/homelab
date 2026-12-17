@@ -34,6 +34,15 @@ type adminSessionResponse struct {
 	IP           string `json:"ip"`
 }
 
+type pendingLoginResponse struct {
+	ID        int64  `json:"id"`
+	Email     string `json:"email"`
+	CreatedAt string `json:"created_at"`
+	ExpiresAt string `json:"expires_at"`
+	UserAgent string `json:"user_agent"`
+	IP        string `json:"ip"`
+}
+
 func formatTime(value time.Time) string {
 	if value.IsZero() {
 		return ""
@@ -284,6 +293,62 @@ func (a *App) rejectRequest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.internalError(w, r, err)
+		return
+	}
+	a.jsonResponse(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (a *App) listLoginRequests(w http.ResponseWriter, r *http.Request) {
+	logins, err := a.store.ListPendingLogins(r.Context(), time.Now().UTC())
+	if err != nil {
+		a.internalError(w, r, err)
+		return
+	}
+	result := make([]pendingLoginResponse, 0, len(logins))
+	for _, login := range logins {
+		result = append(result, pendingLoginResponse{
+			ID:        login.ID,
+			Email:     login.Email,
+			CreatedAt: formatTime(login.CreatedAt),
+			ExpiresAt: formatTime(login.ExpiresAt),
+			UserAgent: login.UserAgent,
+			IP:        login.IP,
+		})
+	}
+	a.jsonResponse(w, http.StatusOK, map[string]any{"logins": result})
+}
+
+func (a *App) confirmLoginRequest(w http.ResponseWriter, r *http.Request) {
+	id, ok := idFrom(r)
+	if !ok {
+		a.jsonResponse(w, http.StatusNotFound, map[string]string{"error": "Login request not found."})
+		return
+	}
+	confirmed, err := a.store.ConfirmPendingLogin(r.Context(), id, a.sessionTTL(), time.Now().UTC())
+	if err != nil {
+		a.internalError(w, r, err)
+		return
+	}
+	if !confirmed {
+		a.jsonResponse(w, http.StatusNotFound, map[string]string{"error": "Login request not found."})
+		return
+	}
+	a.jsonResponse(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (a *App) revokeLoginRequest(w http.ResponseWriter, r *http.Request) {
+	id, ok := idFrom(r)
+	if !ok {
+		a.jsonResponse(w, http.StatusNotFound, map[string]string{"error": "Login request not found."})
+		return
+	}
+	revoked, err := a.store.RevokePendingLogin(r.Context(), id)
+	if err != nil {
+		a.internalError(w, r, err)
+		return
+	}
+	if !revoked {
+		a.jsonResponse(w, http.StatusNotFound, map[string]string{"error": "Login request not found."})
 		return
 	}
 	a.jsonResponse(w, http.StatusOK, map[string]bool{"ok": true})

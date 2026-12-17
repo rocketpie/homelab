@@ -51,6 +51,22 @@ func TestValidDocumentIsLoaded(t *testing.T) {
 	}
 }
 
+func TestDeclaredInventoryVersionIsLoaded(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"schemaVersion":2,"generatedAt":"2026-01-01T00:00:00Z","commit":"6454dbb","hosts":[]}`
+	if err := os.WriteFile(filepath.Join(dir, "inventory.declared.json"), []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	result := Read(dir, time.Now())
+	if _, ok := result.Documents["inventoryDeclared"]; !ok {
+		t.Fatalf("declared inventory document not loaded: %+v", result.Errors)
+	}
+	if len(result.Errors) != 0 {
+		t.Fatalf("unexpected errors: %+v", result.Errors)
+	}
+}
+
 func TestUnsupportedVersionsAndInvalidJSONAreReported(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "security.json"), []byte(`{"schemaVersion":2}`), 0o600); err != nil {

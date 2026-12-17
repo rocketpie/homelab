@@ -104,6 +104,10 @@ func New(cfg config.Config, st *store.Store, m mailer.Mailer, kumaSource kuma.So
 	mux.HandleFunc("POST /api/admin/requests/{id}/approve", app.requireAdminAPI(app.withSameOrigin(app.approveRequest)))
 	mux.HandleFunc("DELETE /api/admin/requests/{id}", app.requireAdminAPI(app.withSameOrigin(app.rejectRequest)))
 
+	mux.HandleFunc("GET /api/admin/logins", app.requireAdminAPI(app.listLoginRequests))
+	mux.HandleFunc("POST /api/admin/logins/{id}/confirm", app.requireAdminAPI(app.withSameOrigin(app.confirmLoginRequest)))
+	mux.HandleFunc("DELETE /api/admin/logins/{id}", app.requireAdminAPI(app.withSameOrigin(app.revokeLoginRequest)))
+
 	mux.HandleFunc("GET /api/admin/sessions", app.requireAdminAPI(app.listSessions))
 	mux.HandleFunc("DELETE /api/admin/sessions/{id}", app.requireAdminAPI(app.withSameOrigin(app.revokeSession)))
 
@@ -278,7 +282,7 @@ func (a *App) apiRack(w http.ResponseWriter, r *http.Request) {
 	if a.kuma != nil {
 		fetched, err := a.kuma.Monitors(r.Context())
 		if err != nil {
-			a.log.Debug("kuma metrics unavailable", "error", err)
+			a.log.Warn("kuma metrics unavailable", "error", err)
 		} else {
 			monitors = fetched
 			kumaAvailable = true

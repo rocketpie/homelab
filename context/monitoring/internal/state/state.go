@@ -13,13 +13,15 @@ type Contract struct {
 	Key   string `json:"key"`
 	File  string `json:"file"`
 	Label string `json:"label"`
+
+	schemaVersion int
 }
 
 var Contracts = []Contract{
-	{Key: "inventoryDeclared", File: "inventory.declared.json", Label: "Declared inventory"},
-	{Key: "inventoryObserved", File: "inventory.observed.json", Label: "Observed inventory"},
-	{Key: "backups", File: "backups.json", Label: "Backups"},
-	{Key: "security", File: "security.json", Label: "Security"},
+	{Key: "inventoryDeclared", File: "inventory.declared.json", Label: "Declared inventory", schemaVersion: 2},
+	{Key: "inventoryObserved", File: "inventory.observed.json", Label: "Observed inventory", schemaVersion: 1},
+	{Key: "backups", File: "backups.json", Label: "Backups", schemaVersion: 1},
+	{Key: "security", File: "security.json", Label: "Security", schemaVersion: 1},
 }
 
 type ContractError struct {
@@ -62,7 +64,7 @@ func Read(dir string, now time.Time) State {
 		var meta struct {
 			SchemaVersion int `json:"schemaVersion"`
 		}
-		if err := json.Unmarshal(data, &meta); err != nil || meta.SchemaVersion != 1 {
+		if err := json.Unmarshal(data, &meta); err != nil || meta.SchemaVersion != contract.schemaVersion {
 			result.Errors = append(result.Errors, ContractError{
 				File:  contract.File,
 				Error: "missing or unsupported schemaVersion",

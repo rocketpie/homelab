@@ -41,7 +41,8 @@ context/monitoring/
 
 ## Authentication
 
-Passwordless magic link. No passwords, OAuth, JWT, or session library.
+Passwordless magic link bound to the requesting browser token. No passwords,
+OAuth, JWT, or session library.
 
 - Browser cookies and confirmation codes are random values; only hashes are stored.
 - Unknown addresses become a registration request an administrator approves.
@@ -127,9 +128,10 @@ click-ops email notification UI, not through environment variables.
 | `GET /` | session | Rack with blinkenlights. |
 | `GET /api/rack` | session | Rack units, services, Kuma monitor status, external hosts, other checks. |
 | `GET /api/state` | session | Raw JSON contracts; debugging only. |
-| `GET /admin` | admin page | Allowlist, registration requests, sessions. |
+| `GET /admin` | admin page | Allowlist, open logins, registration requests, sessions. |
 | `GET /health` | public | Liveness only. |
 | `GET/POST/PATCH/DELETE /api/admin/users[/:id]` | admin API | Allowlist and admin flag. |
+| `GET /api/admin/logins`, `POST …/:id/confirm`, `DELETE …/:id` | admin API | Open login requests. |
 | `GET /api/admin/requests`, `POST …/:id/approve`, `DELETE …/:id` | admin API | Registration approval. |
 | `GET /api/admin/sessions`, `DELETE …/:id` | admin API | Session oversight and revocation. |
 
