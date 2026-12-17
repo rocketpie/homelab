@@ -178,8 +178,10 @@ path.
 - Run the app with `network_mode: host` so `127.0.0.1:3001` (Kuma) and
   `127.0.0.1:3002` (app) are both reachable. A bridge-network container would
   need a different Kuma address.
-- The app service is not wired into the Compose project yet; the Caddy route
-  returns 502 until it is.
+- `add_monitoring` builds the static binary on the controller, copies it to
+  `/opt/monitoring/app-src`, builds the lightweight `rackview` runtime image
+  tagged from `add_monitoring_app_version`, and runs the `app` Compose service.
+  The app data directory is `/opt/monitoring/data/app`.
 - The app data and snapshot directories are mounted into the container. The
   inventory file is `0644` under a `0755` directory so uid `10001` can read it.
 - The Kuma API key must be created in Kuma's UI before the lights work.

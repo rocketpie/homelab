@@ -1,0 +1,15 @@
+FROM alpine:3.24
+
+RUN apk add --no-cache ca-certificates tzdata \
+    && addgroup -S -g {{ add_monitoring_app_data_gid }} rackview \
+    && adduser -S -D -H -u {{ add_monitoring_app_data_uid }} -G rackview rackview
+
+COPY rackview /usr/local/bin/rackview
+
+USER {{ add_monitoring_app_data_uid }}:{{ add_monitoring_app_data_gid }}
+EXPOSE {{ add_monitoring_app_listen_port }}
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -q -O /dev/null "http://{{ add_monitoring_app_listen_host }}:${MONITORING_PORT:-{{ add_monitoring_app_listen_port }}}/health" || exit 1
+
+CMD ["rackview", "serve"]

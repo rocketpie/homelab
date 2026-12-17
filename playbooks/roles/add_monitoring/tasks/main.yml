@@ -8,9 +8,13 @@
       - add_monitoring_kuma_listen_port | int > 1023
       - add_monitoring_kuma_listen_port | int < 65536
       - add_monitoring_kuma_image is search('@sha256:')
+      - add_monitoring_app_listen_host == '127.0.0.1'
+      - add_monitoring_app_listen_port | int > 1023
+      - add_monitoring_app_listen_port | int < 65536
+      - add_monitoring_app_image | string | trim | length > 0
     fail_msg: >-
-      add_monitoring requires an Ubuntu host, a loopback-only Kuma listener,
-      and a digest-pinned image.
+      add_monitoring requires an Ubuntu host, loopback-only Kuma and app
+      listeners, and a digest-pinned Kuma image.
 
 - name: Validate monitoring SMTP inputs when configured
   ansible.builtin.assert:
@@ -65,6 +69,22 @@
     - "{{ add_monitoring_kuma_data_dir }}"
   loop_control:
     label: "{{ item }}"
+
+- name: Ensure the monitoring application data directory exists
+  ansible.builtin.file:
+    path: "{{ add_monitoring_app_data_dir }}"
+    state: directory
+    owner: "{{ add_monitoring_app_data_uid }}"
+    group: "{{ add_monitoring_app_data_gid }}"
+    mode: "0750"
+
+- name: Ensure the monitoring application build directory exists
+  ansible.builtin.file:
+    path: "{{ add_monitoring_app_build_dir }}"
+    state: directory
+    owner: "{{ add_monitoring_owner }}"
+    group: "{{ add_monitoring_group }}"
+    mode: "0750"
 
 - name: Ensure the monitoring snapshot directory exists
   ansible.builtin.file:
@@ -202,6 +222,77 @@
     group: "{{ add_monitoring_group }}"
     mode: "0600"
 
+- name: Ensure the local monitoring application build directory exists
+  ansible.builtin.file:
+    path: "{{ add_monitoring_app_local_binary | dirname }}"
+    state: directory
+    mode: "0755"
+  delegate_to: localhost
+  become: false
+
+- name: Build the monitoring application binary on the controller
+  ansible.builtin.command:
+    argv:
+      - go
+      - build
+      - -trimpath
+      - -ldflags=-s -w
+      - -o
+      - "{{ add_monitoring_app_local_binary }}"
+      - ./cmd/rackview
+    chdir: "{{ add_monitoring_app_source_dir }}"
+  environment:
+    CGO_ENABLED: "0"
+    GOOS: linux
+    GOARCH: >-
+      {{ 'arm64' if ansible_facts['architecture'] in ['aarch64', 'arm64'] else 'amd64' }}
+  delegate_to: localhost
+  become: false
+  changed_when: false
+
+- name: Copy the monitoring application binary to the host
+  ansible.builtin.copy:
+    src: "{{ add_monitoring_app_local_binary }}"
+    dest: "{{ add_monitoring_app_build_dir }}/rackview"
+    owner: "{{ add_monitoring_owner }}"
+    group: "{{ add_monitoring_group }}"
+    mode: "0755"
+  register: add_monitoring_app_binary_copy
+
+- name: Render the monitoring application runtime Dockerfile
+  ansible.builtin.template:
+    src: app.Dockerfile.j2
+    dest: "{{ add_monitoring_app_build_dir }}/Dockerfile"
+    owner: "{{ add_monitoring_owner }}"
+    group: "{{ add_monitoring_group }}"
+    mode: "0640"
+  register: add_monitoring_app_dockerfile
+
+- name: Check whether the monitoring application image exists
+  ansible.builtin.command:
+    argv:
+      - docker
+      - image
+      - inspect
+      - "{{ add_monitoring_app_image }}"
+  register: add_monitoring_app_image_inspect
+  changed_when: false
+  failed_when: false
+
+- name: Build the monitoring application image
+  ansible.builtin.command:
+    argv:
+      - docker
+      - build
+      - --tag
+      - "{{ add_monitoring_app_image }}"
+      - "{{ add_monitoring_app_build_dir }}"
+  changed_when: true
+  when: >-
+    (add_monitoring_app_binary_copy is changed)
+    or (add_monitoring_app_dockerfile is changed)
+    or (add_monitoring_app_image_inspect.rc != 0)
+
 - name: Render monitoring Docker Compose file
   ansible.builtin.template:
     src: docker-compose.yml.j2
@@ -242,6 +333,19 @@
     port: "{{ add_monitoring_kuma_listen_port }}"
     delay: 2
     timeout: 120
+
+- name: Wait for the monitoring application loopback listener
+  ansible.builtin.wait_for:
+    host: "{{ add_monitoring_app_listen_host }}"
+    port: "{{ add_monitoring_app_listen_port | int }}"
+    delay: 2
+    timeout: 120
+
+- name: Verify the monitoring application health endpoint
+  ansible.builtin.uri:
+    url: >-
+      http://{{ add_monitoring_app_listen_host }}:{{ add_monitoring_app_listen_port }}/health
+    status_code: 200
 
 - name: Show monitoring container status
   ansible.builtin.command:

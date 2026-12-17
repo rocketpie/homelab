@@ -105,10 +105,12 @@ the matching notification fields.
 
 ```text
 /opt/monitoring/
-  docker-compose.yml        Kuma only
+  docker-compose.yml        Kuma and rackview
   .env                      Kuma environment, mode 0600
   app.env                   rackview environment, mode 0600
+  app-src/                  prebuilt rackview binary and runtime Dockerfile
   data/kuma/                SQLite database and Kuma state
+  data/app/                 rackview identity database (app.db)
   data/snapshots/           published JSON contracts, including declared inventory
   backup/                   consistent staging copy for restic, mode 0700
 ```
@@ -131,6 +133,7 @@ stop-restic-backup-monitoring
 copy to `/opt/monitoring/backup`:
 
 - `kuma.db` via SQLite's online backup API
+- `app/app.db` via SQLite's online backup API
 - `docker-tls/`
 - `db-config.json`
 
@@ -144,7 +147,8 @@ rest:http://<gateway1>:<password>@backup.vpn.lan:8000/gateway1/monitoring
 ```
 
 `restic-restore-monitoring` restores the staging copy. `monitoring-restore`
-wraps it, stops Kuma, copies the restored staging data into the live directory
-with the container's ownership, removes stale WAL files, and starts Kuma again.
+wraps it, stops Kuma and rackview, copies the restored staging data into the
+live directories with the container's ownership, removes stale WAL files, and
+starts both services again.
 
 Run `restic-backup-monitoring` manually and confirm the snapshot exists before leaving the timer enabled.

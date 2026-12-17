@@ -18,8 +18,9 @@ The public app is `rackview`, living in [`context/monitoring/`](monitoring/READM
 a Go passwordless-auth web app that serves the `status.co3d.eu` rack view. Rack units
 come from the declared inventory; blinkenlights come from Kuma `/metrics`.
 Allowlist and session management are in the admin UI; there is no CLI. It builds
-as a single static binary. Caddy is configured to proxy `status.co3d.eu` to
-`127.0.0.1:3002`, but no app service is deployed yet. Its SQLite database holds
+as a single static binary. `add_monitoring` compiles it on the controller, builds
+a lightweight runtime image, and runs the `app` Compose service on
+`127.0.0.1:3002`; Caddy proxies `status.co3d.eu` to it. Its SQLite database holds
 identity only. The declared-inventory contract and export plan live in
 [`context/monitoring/contracts/`](monitoring/contracts/README.md) and
 [`context/llm/monitoring-inventory-export.md`](llm/monitoring-inventory-export.md).
@@ -428,10 +429,10 @@ advisory page.
 - [x] Add an `add_monitoring` role (or equivalent) that owns `/opt/monitoring`, the Compose project, the data directory, and the `.env` file.
 - [x] Add the WireGuard sidecar or a host-level peer. Use a dedicated peer, split tunnel, and a toggle/revoke procedure.
 - [x] Run Kuma pinned to 2.x, with a persistent `/app/data` volume, loopback-only port, and healthcheck.
-- [ ] Add the app image delivery path (registry pull or Ansible load).
+- [x] Add the app image delivery path: compile on the controller, copy the
+      binary, and build the lightweight runtime image on the host.
 - [x] Configure the Caddy route `status.co3d.eu` → `127.0.0.1:3002` and reserve
-      the name from website publishing. The app service is still pending, so the
-      route returns 502 until the listener exists.
+      the name from website publishing.
 - [ ] Add the snapshots volume and decide whether the app or a tiny static service serves it.
 - [ ] Configure one notification channel and send a test alert.
 - [ ] Add an external dead-man heartbeat.
@@ -526,8 +527,8 @@ advisory page.
       include it in the snapshot; no per-host declaration difference.
 - [ ] Decide the SMTP relay. It must be reachable without the VPN, otherwise a
       tunnel outage also locks people out.
-- [ ] Build and pin the app image, and add the `app` service to
-      `/opt/monitoring/docker-compose.yml` on loopback.
+- [x] Build the app image from the controller-compiled binary and add the
+      `app` service to `/opt/monitoring/docker-compose.yml` on loopback.
 - [x] Render `app.env` from the host vault
       (`add_monitoring_smtp`, `add_monitoring_app_kuma_api_key`) during
       deployment; never commit those values.

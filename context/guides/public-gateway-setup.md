@@ -22,7 +22,7 @@ SSH. It deliberately does **not** use:
 | `add_website` | rootless website runtime, publish/backup keys, manifest-driven deploy agent |
 | `add_vpn_gateway` | wg-easy only |
 | `add_vpn_client` | dedicated WireGuard client for monitoring hosts |
-| `add_monitoring` | rootful Uptime Kuma base, loopback-only |
+| `add_monitoring` | rootful Kuma and rackview monitoring stack, loopback-only |
 
 A host may run Caddy, public websites, and wg-easy together. Nothing in the
 roles assumes the `vpn_gateway` and `website` groups are disjoint.
@@ -36,7 +36,7 @@ gateway (groups: vpn_gateway, website, monitoring)
     Caddyfile                   static routes plus website imports
     websites/                  generated per-website Caddy snippets
   /opt/vpn-gateway/             wg-easy only
-  /opt/monitoring/              Uptime Kuma only, admin UI on 127.0.0.1:3001
+  /opt/monitoring/              Uptime Kuma and rackview
   /srv/websites/               root-owned
     incoming/<name>/            publish bundle staging
       website.json

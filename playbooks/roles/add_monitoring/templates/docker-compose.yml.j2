@@ -14,3 +14,16 @@ services:
       - {{ add_monitoring_kuma_data_dir }}:/app/data
     security_opt:
       - no-new-privileges:true
+
+  app:
+    image: {{ add_monitoring_app_image }}
+    container_name: {{ add_monitoring_app_container_name }}
+    restart: unless-stopped
+    network_mode: host
+    env_file:
+      - app.env
+    volumes:
+      - {{ add_monitoring_app_data_dir }}:/data
+      - {{ add_monitoring_snapshot_dir }}:/data/snapshots:ro
+    security_opt:
+      - no-new-privileges:true

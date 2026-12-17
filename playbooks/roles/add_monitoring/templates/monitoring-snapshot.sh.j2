@@ -2,17 +2,19 @@
 set -euo pipefail
 
 live_dir={{ add_monitoring_kuma_data_dir | quote }}
+app_live_dir={{ add_monitoring_app_data_dir | quote }}
 staging_dir={{ add_monitoring_backup_dir | quote }}
 db_name={{ add_monitoring_kuma_db_name | quote }}
+app_db_name={{ add_monitoring_app_db_name | quote }}
 
 umask 077
-install -d -m 0700 "$staging_dir"
+install -d -m 0700 "$staging_dir" "$staging_dir/app"
 
-# Kuma keeps SQLite in WAL mode. Copying kuma.db directly can capture a
-# half-committed database, so use SQLite's online backup API first.
-tmp_db="$staging_dir/.${db_name}.tmp"
-rm -f "$tmp_db"
-python3 - "$live_dir/$db_name" "$tmp_db" <<'PY'
+backup_sqlite() {
+  local source_db="$1"
+  local target_db="$2"
+  rm -f "$target_db"
+  python3 - "$source_db" "$target_db" <<'PY'
 import sqlite3
 import sys
 
@@ -24,8 +26,20 @@ finally:
     target.close()
     source.close()
 PY
-chmod 0600 "$tmp_db"
+  chmod 0600 "$target_db"
+}
+
+# Kuma keeps SQLite in WAL mode. Copying kuma.db directly can capture a
+# half-committed database, so use SQLite's online backup API first.
+tmp_db="$staging_dir/.${db_name}.tmp"
+backup_sqlite "$live_dir/$db_name" "$tmp_db"
 mv -f "$tmp_db" "$staging_dir/$db_name"
+
+if [[ -f "$app_live_dir/$app_db_name" ]]; then
+  tmp_app_db="$staging_dir/app/.${app_db_name}.tmp"
+  backup_sqlite "$app_live_dir/$app_db_name" "$tmp_app_db"
+  mv -f "$tmp_app_db" "$staging_dir/app/$app_db_name"
+fi
 
 if [[ -d "$live_dir/docker-tls" ]]; then
   rsync -a --delete "$live_dir/docker-tls/" "$staging_dir/docker-tls/"

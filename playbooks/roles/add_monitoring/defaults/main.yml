@@ -5,6 +5,8 @@ add_monitoring_env_file: "{{ add_monitoring_project_dir }}/.env"
 add_monitoring_app_env_file: "{{ add_monitoring_project_dir }}/app.env"
 add_monitoring_data_dir: "{{ add_monitoring_project_dir }}/data"
 add_monitoring_kuma_data_dir: "{{ add_monitoring_data_dir }}/kuma"
+add_monitoring_app_data_dir: "{{ add_monitoring_data_dir }}/app"
+add_monitoring_app_db_name: app.db
 add_monitoring_backup_dir: "{{ add_monitoring_project_dir }}/backup"
 add_monitoring_owner: root
 add_monitoring_group: root
@@ -18,6 +20,15 @@ add_monitoring_declared_inventory_path: >-
   {{ add_monitoring_snapshot_dir }}/inventory.declared.json
 add_monitoring_repo_root: "{{ playbook_dir | dirname }}"
 add_monitoring_app_version: "0.1.0"
+add_monitoring_app_image: "rackview:{{ add_monitoring_app_version }}"
+add_monitoring_app_container_name: rackview
+add_monitoring_app_source_dir: "{{ add_monitoring_repo_root }}/context/monitoring"
+add_monitoring_app_local_binary: "{{ add_monitoring_app_source_dir }}/.build/rackview"
+add_monitoring_app_build_dir: "{{ add_monitoring_project_dir }}/app-src"
+add_monitoring_app_listen_host: 127.0.0.1
+add_monitoring_app_listen_port: 3002
+add_monitoring_app_data_uid: 10001
+add_monitoring_app_data_gid: 10001
 
 add_monitoring_packages:
   - python3-minimal
@@ -57,12 +68,12 @@ add_monitoring_pull_images: false
 add_monitoring_smtp: {}
 
 add_monitoring_app_base_environment:
-  MONITORING_HOST: 127.0.0.1
-  MONITORING_PORT: "3002"
+  MONITORING_HOST: "{{ add_monitoring_app_listen_host }}"
+  MONITORING_PORT: "{{ add_monitoring_app_listen_port }}"
   MONITORING_PUBLIC_URL: "https://status.co3d.eu"
   MONITORING_TRUST_PROXY: "1"
   MONITORING_DATA_DIR: /data
-  MONITORING_DB_PATH: /data/app.db
+  MONITORING_DB_PATH: "/data/{{ add_monitoring_app_db_name }}"
   MONITORING_SNAPSHOT_DIR: /data/snapshots
   MONITORING_KUMA_URL: "http://127.0.0.1:3001"
   MONITORING_KUMA_USERNAME: api

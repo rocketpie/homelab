@@ -2,9 +2,11 @@
 set -euo pipefail
 
 live_dir={{ add_monitoring_kuma_data_dir | quote }}
+app_live_dir={{ add_monitoring_app_data_dir | quote }}
 staging_dir={{ add_monitoring_backup_dir | quote }}
 project_dir={{ add_monitoring_project_dir | quote }}
 db_name={{ add_monitoring_kuma_db_name | quote }}
+app_db_name={{ add_monitoring_app_db_name | quote }}
 restore_script=/usr/local/bin/restic-restore-monitoring
 
 if [[ ! -x "$restore_script" ]]; then
@@ -19,7 +21,7 @@ if [[ ! -f "$live_dir/$db_name" ]]; then
 fi
 
 echo "This restores the monitoring restic snapshot into $staging_dir,"
-echo "then replaces the live Kuma data with it."
+echo "then replaces the live Kuma and app data with it."
 echo
 
 "$restore_script" --foreground latest
@@ -29,17 +31,33 @@ if [[ ! -s "$staging_dir/$db_name" ]]; then
   exit 1
 fi
 
-live_owner="$(stat -c '%u:%g' "$live_dir/$db_name")"
+restore_app=false
+if [[ -s "$staging_dir/app/$app_db_name" ]]; then
+  restore_app=true
+fi
 
-trap 'echo "Restore failed after stopping Kuma. Kuma remains stopped." >&2' ERR
+live_owner="$(stat -c '%u:%g' "$live_dir/$db_name")"
+app_live_owner="10001:10001"
+if [[ -f "$app_live_dir/$app_db_name" ]]; then
+  app_live_owner="$(stat -c '%u:%g' "$app_live_dir/$app_db_name")"
+fi
+
+trap 'echo "Restore failed after stopping Kuma and app. Services remain stopped." >&2' ERR
 
 cd "$project_dir"
-docker compose stop kuma
-rsync -a --delete "$staging_dir/" "$live_dir/"
-chown -R "$live_owner" "$live_dir"
+docker compose stop kuma app
+rsync -a --delete --exclude '/app/' "$staging_dir/" "$live_dir/"
+chown -R "$live_owner" "$live_dir/"
 find "$live_dir" -type d -exec chmod 0750 {} +
 find "$live_dir" -type f -exec chmod 0600 {} +
-docker compose start kuma
+if [[ "$restore_app" == true ]]; then
+  install -d -m 0750 "$app_live_dir"
+  rsync -a --delete "$staging_dir/app/" "$app_live_dir/"
+  chown -R "$app_live_owner" "$app_live_dir"
+  find "$app_live_dir" -type d -exec chmod 0750 {} +
+  find "$app_live_dir" -type f -exec chmod 0600 {} +
+fi
+docker compose start kuma app
 
 trap - ERR
-echo "Monitoring restore complete; Kuma restarted."
+echo "Monitoring restore complete; Kuma and app restarted."

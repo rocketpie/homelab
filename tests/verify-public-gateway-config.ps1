@@ -64,6 +64,7 @@ $backupReadmeTemplate = Join-Path $repoRoot "playbooks/roles/add_website/templat
 Assert-Path (Join-Path $repoRoot "playbooks/roles/add_monitoring/templates/monitoring-snapshot.sh.j2")
 Assert-Path (Join-Path $repoRoot "playbooks/roles/add_monitoring/templates/monitoring-restore.sh.j2")
 Assert-Path (Join-Path $repoRoot "playbooks/roles/add_monitoring/templates/app.env.j2")
+Assert-Path (Join-Path $repoRoot "playbooks/roles/add_monitoring/templates/app.Dockerfile.j2")
 foreach ($template in @(
         "website-schema.json",
         "website-policy.json.j2",
@@ -302,7 +303,10 @@ if ($monitoringDefaults -notmatch '(?m)^add_monitoring_snapshot_script_path:\s*/
 if ($monitoringDefaults -notmatch '(?m)^add_monitoring_smtp:\s*\{\}\s*$') {
     throw "Monitoring SMTP config must be optional by default."
 }
-Write-Host "[ok] monitoring image pin, loopback listener, snapshot hook, and optional SMTP config"
+if ($monitoringDefaults -notmatch '(?m)^add_monitoring_app_listen_host:\s*127\.0\.0\.1\s*$') {
+    throw "The rackview listener must stay loopback-only."
+}
+Write-Host "[ok] monitoring image pin, loopback listeners, snapshot hook, and optional SMTP config"
 
 & ansible-playbook -i $inventory $playbook --syntax-check | Out-Null
 if ($LASTEXITCODE -ne 0) {
