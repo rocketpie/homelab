@@ -107,13 +107,21 @@ function hostUnit(host) {
     services.append(serviceChip(service));
   }
 
-  const front = element('div', { class: 'unit-front', 'aria-hidden': 'true' },
+  const infoId = `unit-info-${String(host.id).replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+  const front = element('button', {
+    type: 'button',
+    class: 'unit-front',
+    'aria-expanded': 'false',
+    'aria-controls': infoId,
+    'aria-label': `Show details for ${host.id}`,
+    title: 'Show details',
+  },
     element('span', { class: 'rack-ear left' }),
     element('div', { class: `face-panel face-${role}` }, ...faceParts(role, host)),
     element('span', { class: 'rack-ear right' }),
   );
 
-  const info = element('div', { class: 'unit-info' },
+  const info = element('div', { class: 'unit-info', id: infoId, hidden: true },
     statusLight(host.status),
     element('div', { class: 'unit-name' },
       element('strong', { text: host.id }),
@@ -122,6 +130,16 @@ function hostUnit(host) {
     services,
     element('span', { class: 'unit-state', text: statusLabel(host.status) }),
   );
+
+  front.addEventListener('click', () => {
+    const expanded = front.getAttribute('aria-expanded') === 'true';
+    const next = !expanded;
+    front.setAttribute('aria-expanded', String(next));
+    front.setAttribute('aria-label', `${next ? 'Hide' : 'Show'} details for ${host.id}`);
+    front.title = `${next ? 'Hide' : 'Show'} details`;
+    info.hidden = !next;
+    unit.dataset.expanded = String(next);
+  });
 
   unit.append(front, info);
   return unit;
@@ -133,48 +151,48 @@ function faceParts(role, host) {
       return [
         faceScreen('GATEWAY', host.id),
         facePorts(5),
-        faceControls(),
+        faceControls(host),
       ];
     case 'dns':
       return [
         faceBrand('DNS', 'dns'),
         facePorts(4),
         faceGrill('wide'),
-        faceControls(),
+        faceControls(host),
       ];
     case 'admin':
       return [
         faceAnsibleLogo(),
         faceGrill('wide'),
-        faceControls(),
+        faceControls(host),
       ];
     case 'backup':
       return [
         faceBays(12, 'shelf'),
-        faceControls(),
+        faceControls(host),
       ];
     case 'docker':
       return [
         faceDockerLogo(),
         faceBays(8),
         faceGrill('tall'),
-        faceControls(),
+        faceControls(host),
       ];
     case 'proxmox':
       return [
         faceBrand('PROXMOX', 'proxmox'),
         faceBays(8),
         faceGrill('tall'),
-        facePorts(2),
+        faceControls(host),
       ];
     case 'unmanaged':
-      return [];
+      return [faceControls(host)];
     default:
       return [
         faceBrand('SERVER', 'server'),
         faceBays(8),
         faceGrill('tall'),
-        faceControls(),
+        faceControls(host),
       ];
   }
 }
@@ -239,10 +257,13 @@ function facePorts(count) {
   return ports;
 }
 
-function faceControls() {
+function faceControls(host) {
+  const powered = host.status === 'up';
+  const fault = host.status === 'down'
+    || (host.services || []).some((service) => service.status === 'down');
   return element('div', { class: 'face-controls' },
-    element('span', { class: 'face-dot green' }),
-    element('span', { class: 'face-dot amber' }),
+    element('span', { class: `face-dot green${powered ? ' lit' : ''}` }),
+    element('span', { class: `face-dot amber${fault ? ' lit' : ''}` }),
     element('span', { class: 'face-button' }),
   );
 }

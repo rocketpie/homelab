@@ -38,6 +38,48 @@ function Get-InventoryGroupHostNames($Group) {
     return @($Group.hosts)
 }
 
+function Get-AllowedIpCidrs([string]$Config) {
+    $cidrs = @()
+    foreach ($line in ($Config -split "\r?\n")) {
+        if ($line -match '^\s*AllowedIPs\s*=\s*(.+)$') {
+            $cidrs += $Matches[1].Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+        }
+    }
+
+    return $cidrs
+}
+
+function Test-IPv4InCidr([string]$Address, [string]$Cidr) {
+    $parts = $Cidr.Split('/')
+    $prefix = if ($parts.Count -gt 1) { [int]$parts[1] } else { 32 }
+
+    try {
+        $addressBytes = ([System.Net.IPAddress]::Parse($Address)).GetAddressBytes()
+        $networkBytes = ([System.Net.IPAddress]::Parse($parts[0])).GetAddressBytes()
+    }
+    catch {
+        return $false
+    }
+
+    if ($addressBytes.Length -ne 4 -or $networkBytes.Length -ne 4) {
+        return $false
+    }
+
+    for ($index = 0; $index -lt 4; $index++) {
+        $bitsInByte = [Math]::Min(8, [Math]::Max(0, $prefix - ($index * 8)))
+        if ($bitsInByte -eq 0) {
+            break
+        }
+
+        $mask = (0xFF -shl (8 - $bitsInByte)) -band 0xFF
+        if (($addressBytes[$index] -band $mask) -ne ($networkBytes[$index] -band $mask)) {
+            return $false
+        }
+    }
+
+    return $true
+}
+
 Assert-Command "ansible-inventory"
 Assert-Command "ansible-playbook"
 Assert-Command "ansible-lint"
@@ -112,6 +154,64 @@ if ($unexpectedMonitoringHosts.Count -gt 0) {
     throw "Monitoring hosts must also be public gateway hosts: $($unexpectedMonitoringHosts -join ', ')"
 }
 Write-Host "[ok] monitoring hosts are public gateway hosts"
+
+# Proxmox hosts (n2/n5) must never be reachable from a gateway, directly or
+# over VPN. This is a warning rather than a hard failure so inventory details
+# can still be verified while the misconfiguration is being fixed.
+$proxmoxHosts = @(Get-InventoryGroupHostNames $inventoryJson.proxmox)
+$proxmoxAddresses = @()
+foreach ($proxmoxHost in $proxmoxHosts) {
+    $proxmoxHostJson = & ansible-inventory -i $inventory --host $proxmoxHost | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0) {
+        throw "ansible-inventory --host failed for $proxmoxHost."
+    }
+
+    if ($proxmoxHostJson.PSObject.Properties.Name -contains 'network') {
+        foreach ($suffix in @($proxmoxHostJson.network.PSObject.Properties.Name)) {
+            $address = [string]$proxmoxHostJson.network.$suffix
+            if ([string]::IsNullOrWhiteSpace($address)) {
+                continue
+            }
+
+            $proxmoxAddresses += [pscustomobject]@{
+                Host = $proxmoxHost
+                Address = $address
+            }
+
+            if ($suffix -match '(^|\.)vpn\.lan$' -or $address -match '^10\.13\.') {
+                Write-Warning "Proxmox host '$proxmoxHost' declares network '$suffix' ($address). Proxmox hosts must never be reachable from the gateway, including over VPN."
+            }
+        }
+    }
+
+    if ($proxmoxHostJson.PSObject.Properties.Name -contains 'dns_aliases') {
+        foreach ($alias in @($proxmoxHostJson.dns_aliases)) {
+            if ([string]$alias -match '\.vpn\.lan$') {
+                Write-Warning "Proxmox host '$proxmoxHost' declares VPN DNS alias '$alias'. Proxmox hosts must never be reachable from the gateway, including over VPN."
+            }
+        }
+    }
+}
+
+foreach ($hostName in $vserverHostNames) {
+    $hostVarsJson = & ansible-inventory -i $inventory --host $hostName | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0) {
+        throw "ansible-inventory --host failed for $hostName."
+    }
+
+    if (-not ($hostVarsJson.PSObject.Properties.Name -contains 'add_vpn_client_config')) {
+        continue
+    }
+
+    $vpnConfig = [string]$hostVarsJson.add_vpn_client_config
+    foreach ($cidr in @(Get-AllowedIpCidrs -Config $vpnConfig)) {
+        foreach ($proxmoxAddress in $proxmoxAddresses) {
+            if (Test-IPv4InCidr -Address $proxmoxAddress.Address -Cidr $cidr) {
+                Write-Warning "Gateway '$hostName' VPN AllowedIPs '$cidr' includes Proxmox host '$($proxmoxAddress.Host)' ($($proxmoxAddress.Address)). Proxmox hosts must never be reachable from the gateway, including over VPN."
+            }
+        }
+    }
+}
 
 $allRouteHostnames = @()
 

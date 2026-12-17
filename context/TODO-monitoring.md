@@ -381,7 +381,7 @@ Risk is weighted by asset role and exposure, not raw CVSS alone.
 
 | Asset | Priority concerns |
 | --- | --- |
-| Proxmox / hypervisor | Container or VM escape, host kernel/driver, virtualization daemon compromise |
+| Proxmox / hypervisor | Container or VM escape, host kernel/driver, virtualization daemon compromise. `n2`/`n5` must never be reachable from the gateway directly, including over VPN. Mitigation: no Proxmox VPN overlay or gateway VPN route to the Proxmox LAN; monitor them by Push from `admin1`. |
 | Public gateway | RCE, auth bypass, path traversal, TLS/proxy request handling; Caddy, wg-easy, nginx, `rackview`, loopback Kuma |
 | Docker / application hosts | RCE reachable from app exposure, container escape, data/secret disclosure, auth bypass |
 | Backup, DNS, admin | Credential/backup integrity, repository tampering, DNS poisoning, RCE |
@@ -443,6 +443,7 @@ advisory page.
 ### Phase 2 - Availability
 
 - [ ] Add host reachability checks for every managed host.
+- [ ] Forward PXE monitoring through Push from `admin1`; `n2`/`n5` must never be reachable from the gateway, including over VPN.
 - [ ] Add service checks for Paperless, Immich, Grafana, Caddy public sites, the VPN UI, the rest-server, and both Unbound resolvers.
 - [ ] Add DNS canaries through the FritzBox and each Unbound resolver.
 - [ ] Add TLS expiry checks for public and internal names.
@@ -565,6 +566,7 @@ TODO: read
 
 ## Risks
 
+- **Proxmox reachability.** `n2`/`n5` must never be reachable from the gateway directly, including over VPN. Mitigation: no Proxmox VPN overlay or gateway route to the Proxmox LAN; forward PXE monitoring through Push from `admin1`. The public gateway inventory verification warns if a Proxmox host declares a `.vpn.lan` address or a gateway VPN `AllowedIPs` covers it.
 - **Kuma has no CRUD API.** Monitor and SMTP notification configuration is click-ops. Mitigate with a documented list, the shared `add_monitoring_smtp` values as the source of truth, and a backed-up data volume.
 - **Kuma SQLite backup consistency.** The snapshot script uses SQLite's online
   backup API; do not copy a live database directly.
