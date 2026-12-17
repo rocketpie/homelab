@@ -14,7 +14,8 @@ pwsh run.ps1 <playbook.yml>
 ```
 
 The image provides `ansible-playbook`, `ansible-vault`, `ansible-lint`, the
-required collections, PowerShell, Go, `sshpass`, and `xorriso`.
+required collections, PowerShell, Go, `sshpass`, `xorriso`, and `dig`
+(`dnsutils`).
 
 Verify the toolchain with:
 

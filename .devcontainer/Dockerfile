@@ -17,6 +17,7 @@ RUN apt-get update -o Acquire::Retries=2 \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
+        dnsutils \
         git \
         gnupg \
         python3 \

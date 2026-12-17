@@ -27,7 +27,7 @@ The image contains:
 - PowerShell 7
 - Python and Ansible tooling in `/opt/ansible/venv`
 - all collections from `.devcontainer/collection-requirements.txt`
-- `ansible-lint`, `sshpass`, and `xorriso`
+- `ansible-lint`, `sshpass`, `xorriso`, and `dig` (`dnsutils`)
 
 There is no post-create install step; `postCreateCommand` only verifies the
 image and the repository wiring:

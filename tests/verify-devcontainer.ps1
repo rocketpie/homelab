@@ -45,6 +45,7 @@ Assert-Command "ansible-playbook"
 Assert-Command "ansible-lint"
 Assert-Command "ansible-vault"
 Assert-Command "go"
+Assert-Command "dig"
 Assert-Command "sshpass"
 Assert-Command "xorriso"
 
