@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"homelab/rackview/internal/loginid"
 	_ "modernc.org/sqlite"
 )
 
@@ -578,6 +579,7 @@ func (s *Store) ConfirmLogin(ctx context.Context, openerTokenRaw, codeRaw string
 type PendingLogin struct {
 	ID        int64
 	Email     string
+	LoginID   string
 	CreatedAt time.Time
 	ExpiresAt time.Time
 	UserAgent string
@@ -586,7 +588,7 @@ type PendingLogin struct {
 
 func (s *Store) ListPendingLogins(ctx context.Context, now time.Time) ([]PendingLogin, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, email, created_at, expires_at, user_agent, ip
+		`SELECT id, email, token_hash, created_at, expires_at, user_agent, ip
 		   FROM login_tokens
 		  WHERE status = ? AND expires_at > ?
 		  ORDER BY created_at DESC`,
@@ -599,11 +601,13 @@ func (s *Store) ListPendingLogins(ctx context.Context, now time.Time) ([]Pending
 	var logins []PendingLogin
 	for rows.Next() {
 		var login PendingLogin
+		var tokenHash string
 		var createdAt, expiresAt int64
 		var userAgent, ip sql.NullString
-		if err := rows.Scan(&login.ID, &login.Email, &createdAt, &expiresAt, &userAgent, &ip); err != nil {
+		if err := rows.Scan(&login.ID, &login.Email, &tokenHash, &createdAt, &expiresAt, &userAgent, &ip); err != nil {
 			return nil, err
 		}
+		login.LoginID = loginid.FromHash(tokenHash)
 		login.CreatedAt = time.UnixMilli(createdAt).UTC()
 		login.ExpiresAt = time.UnixMilli(expiresAt).UTC()
 		login.UserAgent = userAgent.String

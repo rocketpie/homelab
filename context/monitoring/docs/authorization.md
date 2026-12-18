@@ -50,7 +50,7 @@ One row per sign-in attempt, which becomes one session after confirmation.
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | integer PK | |
-| `token_hash` | text | `UNIQUE`. SHA-256 of the browser value. |
+| `token_hash` | text | `UNIQUE`. SHA-256 of the browser value; also derives the display login ID. |
 | `email` | text | Requested address. |
 | `status` | text | `pending`, `authorized`, or `revoked`. |
 | `created_at` | integer | Unix milliseconds. |

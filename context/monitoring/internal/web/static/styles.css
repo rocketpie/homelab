@@ -179,6 +179,16 @@ button.danger {
   min-height: 0;
 }
 
+.login-id {
+  margin: 0.75rem 0;
+  font-size: 1.05rem;
+}
+
+.login-id strong {
+  color: var(--accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 .detail-list {
   display: grid;
   gap: 0;

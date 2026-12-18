@@ -2,6 +2,7 @@ const form = document.querySelector('#login-form');
 const status = document.querySelector('#status');
 const pending = document.querySelector('#pending');
 const pendingStatus = document.querySelector('#pending-status');
+const loginId = document.querySelector('#login-id');
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -20,6 +21,7 @@ form.addEventListener('submit', async (event) => {
       return;
     }
 
+    loginId.textContent = body.loginId || '';
     form.hidden = true;
     pending.hidden = false;
     watch();

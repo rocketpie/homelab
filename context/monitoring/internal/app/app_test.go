@@ -26,8 +26,9 @@ import (
 )
 
 type sentCode struct {
-	To   string
-	Code string
+	To      string
+	LoginID string
+	Code    string
 }
 
 type fakeMailer struct {
@@ -36,10 +37,10 @@ type fakeMailer struct {
 	notifications []string
 }
 
-func (m *fakeMailer) SendLoginCode(_ context.Context, to, code string, _ int) error {
+func (m *fakeMailer) SendLoginCode(_ context.Context, to, loginID, code string, _ int) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.codes = append(m.codes, sentCode{To: to, Code: code})
+	m.codes = append(m.codes, sentCode{To: to, LoginID: loginID, Code: code})
 	return nil
 }
 
@@ -57,6 +58,19 @@ func (m *fakeMailer) lastCode(t *testing.T, email string) string {
 	for index := len(m.codes) - 1; index >= 0; index-- {
 		if m.codes[index].To == email {
 			return m.codes[index].Code
+		}
+	}
+	t.Fatalf("no sign-in code for %s", email)
+	return ""
+}
+
+func (m *fakeMailer) lastLoginID(t *testing.T, email string) string {
+	t.Helper()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for index := len(m.codes) - 1; index >= 0; index-- {
+		if m.codes[index].To == email {
+			return m.codes[index].LoginID
 		}
 	}
 	t.Fatalf("no sign-in code for %s", email)
@@ -325,6 +339,14 @@ func TestUnknownAddressBecomesRegistrationRequest(t *testing.T) {
 	if env.mail.registrationCount() != 1 {
 		t.Fatalf("expected one admin notification, got %d", env.mail.registrationCount())
 	}
+	var body struct {
+		OK      bool   `json:"ok"`
+		LoginID string `json:"loginId"`
+	}
+	response.json(t, &body)
+	if !body.OK || body.LoginID == "" {
+		t.Fatalf("unknown address response shape changed: %+v", body)
+	}
 
 	requests, err := env.store.ListRegistrationRequests(context.Background())
 	if err != nil {
@@ -585,6 +607,50 @@ func TestSessionCookieSlidesWithServerSession(t *testing.T) {
 	}
 	if _, err := env.store.SessionByToken(ctx, raw, now.Add(20*24*time.Hour)); err != nil {
 		t.Fatalf("session was not slid forward: %v", err)
+	}
+}
+
+func TestLoginIDShownInResponseMailAndPendingLogins(t *testing.T) {
+	env := newTestEnv(t)
+	env.createUser(t, "admin@example.com", true)
+	env.createUser(t, "user@example.com", false)
+	adminCookie := env.login(t, "admin@example.com")
+
+	response := env.do(t, "POST", "/api/auth/request",
+		map[string]string{"email": "user@example.com"}, nil, nil)
+	if response.status != http.StatusAccepted {
+		t.Fatalf("request status %d body %s", response.status, response.body)
+	}
+	var body struct {
+		OK      bool   `json:"ok"`
+		LoginID string `json:"loginId"`
+	}
+	response.json(t, &body)
+	if !body.OK || !strings.Contains(body.LoginID, "-") {
+		t.Fatalf("unexpected login ID response: %+v", body)
+	}
+	if mailed := env.mail.lastLoginID(t, "user@example.com"); mailed != body.LoginID {
+		t.Fatalf("mail login ID %q does not match response %q", mailed, body.LoginID)
+	}
+
+	var logins struct {
+		Logins []struct {
+			Email   string `json:"email"`
+			LoginID string `json:"login_id"`
+		} `json:"logins"`
+	}
+	env.do(t, "GET", "/api/admin/logins", nil, adminCookie, nil).json(t, &logins)
+	found := false
+	for _, login := range logins.Logins {
+		if login.Email == "user@example.com" {
+			found = true
+			if login.LoginID != body.LoginID {
+				t.Fatalf("pending login ID %q does not match response %q", login.LoginID, body.LoginID)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("pending login not listed: %+v", logins)
 	}
 }
 

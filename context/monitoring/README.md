@@ -45,6 +45,7 @@ Passwordless magic link bound to the requesting browser token. No passwords,
 OAuth, JWT, or session library.
 
 - Browser cookies and confirmation codes are random values; only hashes are stored.
+- Each sign-in shows a two-word login ID derived from the session token hash (no extra column).
 - Unknown addresses become a registration request an administrator approves.
 - Pages redirect to `/login`; settings is available to signed-in users, while admin APIs return 403 for non-admins.
 - Sessions persist in SQLite, so a restart or redeploy does not sign anyone out.

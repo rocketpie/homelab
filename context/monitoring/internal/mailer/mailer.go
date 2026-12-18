@@ -21,7 +21,7 @@ import (
 // Mailer delivers the two messages the auth flow needs. Implementations must
 // not log raw codes outside log mode.
 type Mailer interface {
-	SendLoginCode(ctx context.Context, to, code string, expiresMinutes int) error
+	SendLoginCode(ctx context.Context, to, loginID, code string, expiresMinutes int) error
 	NotifyRegistration(ctx context.Context, email string, admins []string) error
 }
 
@@ -48,10 +48,12 @@ type logMailer struct {
 	mu        sync.Mutex
 }
 
-func (m *logMailer) SendLoginCode(_ context.Context, to, code string, expiresMinutes int) error {
+func (m *logMailer) SendLoginCode(_ context.Context, to, loginID, code string, expiresMinutes int) error {
 	link := fmt.Sprintf("%s/auth/confirm?c=%s", m.publicURL, url.QueryEscape(code))
 	body := strings.Join([]string{
 		"Someone asked to sign in to the homelab monitoring page with this address.",
+		"",
+		fmt.Sprintf("Login ID: %s", loginID),
 		"",
 		"Open this link to confirm the sign-in request:",
 		link,
@@ -159,10 +161,12 @@ func newSMTP(rawURL, from, publicURL string) (*smtpMailer, error) {
 	return mailer, nil
 }
 
-func (m *smtpMailer) SendLoginCode(ctx context.Context, to, code string, expiresMinutes int) error {
+func (m *smtpMailer) SendLoginCode(ctx context.Context, to, loginID, code string, expiresMinutes int) error {
 	link := fmt.Sprintf("%s/auth/confirm?c=%s", m.publicURL, url.QueryEscape(code))
 	body := strings.Join([]string{
 		"Someone asked to sign in to the homelab monitoring page with this address.",
+		"",
+		fmt.Sprintf("Login ID: %s", loginID),
 		"",
 		"Open this link to confirm the sign-in request:",
 		link,

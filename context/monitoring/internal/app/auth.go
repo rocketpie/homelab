@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"homelab/rackview/internal/loginid"
 	"homelab/rackview/internal/store"
 )
 
@@ -12,6 +13,11 @@ type userResponse struct {
 	Email   string `json:"email"`
 	Name    string `json:"name"`
 	IsAdmin bool   `json:"isAdmin"`
+}
+
+type loginRequestResponse struct {
+	OK      bool   `json:"ok"`
+	LoginID string `json:"loginId"`
 }
 
 func sessionUser(session *store.Session) userResponse {
@@ -46,6 +52,11 @@ func (a *App) requestLogin(w http.ResponseWriter, r *http.Request) {
 	if _, err := a.store.UserByEmail(ctx, email); errors.Is(err, store.ErrNotFound) {
 		// Unknown addresses are not told apart from known ones. They only
 		// become a registration request for an administrator.
+		fakeRaw, err := store.RandomToken()
+		if err != nil {
+			a.internalError(w, r, err)
+			return
+		}
 		_, notify, err := a.store.UpsertRegistrationRequest(ctx, email, now)
 		if err != nil {
 			a.internalError(w, r, err)
@@ -60,7 +71,10 @@ func (a *App) requestLogin(w http.ResponseWriter, r *http.Request) {
 				a.log.Error("could not notify administrators about a registration request", "error", err)
 			}
 		}
-		a.jsonResponse(w, http.StatusAccepted, map[string]bool{"ok": true})
+		a.jsonResponse(w, http.StatusAccepted, loginRequestResponse{
+			OK:      true,
+			LoginID: loginid.FromHash(store.HashToken(fakeRaw)),
+		})
 		return
 	} else if err != nil {
 		a.internalError(w, r, err)
@@ -73,6 +87,7 @@ func (a *App) requestLogin(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, err)
 		return
 	}
+	loginID := loginid.FromHash(store.HashToken(raw))
 	code, err := a.store.CreateConfirmation(
 		ctx, token.ID, time.Duration(a.cfg.ConfirmMinutes)*time.Minute, now)
 	if err != nil {
@@ -82,13 +97,13 @@ func (a *App) requestLogin(w http.ResponseWriter, r *http.Request) {
 
 	a.setSessionCookie(w, raw, a.cfg.PendingMinutes*60)
 
-	if err := a.mailer.SendLoginCode(ctx, email, code, a.cfg.ConfirmMinutes); err != nil {
+	if err := a.mailer.SendLoginCode(ctx, email, loginID, code, a.cfg.ConfirmMinutes); err != nil {
 		// The response stays identical so the allowlist cannot be probed by the
 		// presence or absence of a delivered message.
 		a.log.Error("could not send a sign-in message", "error", err)
 	}
 
-	a.jsonResponse(w, http.StatusAccepted, map[string]bool{"ok": true})
+	a.jsonResponse(w, http.StatusAccepted, loginRequestResponse{OK: true, LoginID: loginID})
 }
 
 func (a *App) confirmLogin(w http.ResponseWriter, r *http.Request) {

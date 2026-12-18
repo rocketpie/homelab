@@ -47,6 +47,7 @@ type kumaStatusResponse struct {
 type pendingLoginResponse struct {
 	ID        int64  `json:"id"`
 	Email     string `json:"email"`
+	LoginID   string `json:"login_id"`
 	CreatedAt string `json:"created_at"`
 	ExpiresAt string `json:"expires_at"`
 	UserAgent string `json:"user_agent"`
@@ -319,6 +320,7 @@ func (a *App) listLoginRequests(w http.ResponseWriter, r *http.Request) {
 		result = append(result, pendingLoginResponse{
 			ID:        login.ID,
 			Email:     login.Email,
+			LoginID:   login.LoginID,
 			CreatedAt: formatTime(login.CreatedAt),
 			ExpiresAt: formatTime(login.ExpiresAt),
 			UserAgent: login.UserAgent,

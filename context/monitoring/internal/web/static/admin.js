@@ -91,12 +91,13 @@ function renderKuma(kuma) {
 function renderLogins(logins) {
   loginsRoot.replaceChildren(
     dataTable(
-      ['E-mail', 'Requested', 'Expires', 'Client', ''],
+      ['E-mail', 'Login ID', 'Requested', 'Expires', 'Client', ''],
       logins.map((entry) =>
         element(
           'tr',
           {},
           element('td', { text: entry.email }),
+          element('td', { text: entry.login_id }),
           element('td', { text: formatDate(entry.created_at) }),
           element('td', { text: formatDate(entry.expires_at) }),
           element('td', {
