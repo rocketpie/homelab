@@ -43,7 +43,7 @@ When adding durable project knowledge, prefer placing it in `context/` rather th
 - Prefer updating the relevant `context/` docs when you discover task-specific knowledge that should persist.
 - Do not overwrite unrelated user changes.
 - When adding new roles, servers, or services, check if `service-admin-scripts.yml` applies.
-- With every change, recommend a commit message at the very end of the output.
+- With every change, recommend a conventional commit message at the very end of the output.
 
 ## When Updating Docs
 
