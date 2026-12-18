@@ -181,12 +181,14 @@ function faceParts(role, host) {
       return [
         faceScreen('GATEWAY', host.id),
         facePorts(5),
+        faceServiceLights(host),
         faceControls(host),
       ];
     case 'dns':
       return [
         faceBrand('DNS', 'dns'),
         facePorts(4),
+        faceServiceLights(host),
         faceGrill('wide'),
         faceControls(host),
       ];
@@ -194,11 +196,13 @@ function faceParts(role, host) {
       return [
         faceAnsibleLogo(),
         faceGrill('wide'),
+        faceServiceLights(host),
         faceControls(host),
       ];
     case 'backup':
       return [
         faceBays(12, 'shelf'),
+        faceServiceLights(host),
         faceControls(host),
       ];
     case 'docker':
@@ -206,6 +210,7 @@ function faceParts(role, host) {
         faceDockerLogo(),
         faceBays(8),
         faceGrill('tall'),
+        faceServiceLights(host),
         faceControls(host),
       ];
     case 'proxmox':
@@ -213,6 +218,7 @@ function faceParts(role, host) {
         faceBrand('PROXMOX', 'proxmox'),
         faceBays(8),
         faceGrill('tall'),
+        faceServiceLights(host),
         faceControls(host),
       ];
     case 'unmanaged':
@@ -222,6 +228,7 @@ function faceParts(role, host) {
         faceBrand('SERVER', 'server'),
         faceBays(8),
         faceGrill('tall'),
+        faceServiceLights(host),
         faceControls(host),
       ];
   }
@@ -285,6 +292,23 @@ function facePorts(count) {
     ports.append(element('span', { class: 'port-jack' }));
   }
   return ports;
+}
+
+function faceServiceLights(host) {
+  const services = host.services || [];
+  if (services.length === 0) {
+    return document.createDocumentFragment();
+  }
+  const lights = element('div', { class: 'face-service-lights', 'aria-hidden': 'true' });
+  for (const service of services) {
+    const status = service.status || 'unknown';
+    lights.append(element('span', {
+      class: 'face-service-light',
+      'data-status': status,
+      title: `${service.name}: ${statusLabel(status)}`,
+    }));
+  }
+  return lights;
 }
 
 function faceControls(host) {

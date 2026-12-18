@@ -157,7 +157,9 @@ is a 1U Ansible unit, docker is 2U compute with drive bays and a Docker logo,
 backup is a 2U disk shelf, proxmox/server are 2U compute, and unmanaged is a
 plain 1U blank panel. Every front has a power button and two status LEDs: the
 green LED lights only when the host is up, and the orange LED lights when the
-host or any service monitor is down. The unit details are collapsed by default;
+host or any service monitor is down. Each declared service also gets a small
+decorative front-panel LED showing that service's status, matching the service
+chips in the details. The unit details are collapsed by default;
 clicking a server front expands the name, exposure, service chips, and state
 details, and a subtle left-edge status backlight keeps the unit state visible
 while collapsed.

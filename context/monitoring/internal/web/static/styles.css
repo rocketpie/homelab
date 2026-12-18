@@ -655,25 +655,25 @@ section + section {
 }
 
 .face-gateway {
-  grid-template-columns: minmax(4.5rem, 0.8fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(4.5rem, 0.8fr) minmax(0, 1fr) auto auto;
 }
 
 .face-dns {
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: auto auto auto minmax(0, 1fr) auto;
 }
 
 .face-admin {
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
 }
 
 .face-backup {
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
 }
 
 .face-docker,
 .face-proxmox,
 .face-server {
-  grid-template-columns: auto minmax(0, 1.4fr) minmax(2.5rem, 0.7fr) auto;
+  grid-template-columns: auto minmax(0, 1.4fr) minmax(2.5rem, 0.7fr) auto auto;
 }
 
 .face-panel.face-unmanaged::after {
@@ -858,6 +858,60 @@ section + section {
   height: 28%;
   transform: translateX(-50%);
   background: #050709;
+}
+
+.face-service-lights {
+  display: flex;
+  gap: 0.16rem;
+  align-items: center;
+  justify-self: end;
+}
+
+.face-service-lights:empty {
+  display: none;
+}
+
+.face-service-light {
+  position: relative;
+  width: 0.42rem;
+  height: 0.5rem;
+  border: 1px solid #070a0d;
+  border-radius: 0.08rem;
+  background: linear-gradient(180deg, #343c47, #11161c);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 0 rgba(0, 0, 0, 0.5);
+}
+
+.face-service-light::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0.16rem;
+  height: 0.16rem;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #3a4350;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+
+.face-service-light[data-status="up"]::after {
+  background: #3fb950;
+  box-shadow: 0 0 5px rgba(63, 185, 80, 0.55);
+}
+
+.face-service-light[data-status="down"]::after {
+  background: #f85149;
+  box-shadow: 0 0 6px rgba(248, 81, 73, 0.65);
+}
+
+.face-service-light[data-status="pending"]::after {
+  background: #d29922;
+  box-shadow: 0 0 5px rgba(210, 153, 34, 0.6);
+}
+
+.face-service-light[data-status="maintenance"]::after {
+  background: #58a6ff;
+  box-shadow: 0 0 5px rgba(88, 166, 255, 0.6);
 }
 
 .face-controls {
@@ -1093,7 +1147,16 @@ section + section {
   .face-docker,
   .face-proxmox,
   .face-server {
-    grid-template-columns: auto minmax(0, 1.4fr) minmax(1.6rem, 0.6fr) auto;
+    grid-template-columns: auto minmax(0, 1.4fr) minmax(1.6rem, 0.6fr) auto auto;
+  }
+
+  .face-service-lights {
+    gap: 0.1rem;
+  }
+
+  .face-service-light {
+    width: 0.34rem;
+    height: 0.42rem;
   }
 }
 
