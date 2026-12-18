@@ -676,6 +676,13 @@ section + section {
   grid-template-columns: auto minmax(0, 1.4fr) minmax(2.5rem, 0.7fr) auto auto;
 }
 
+.face-panel.face-unmanaged {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  justify-content: flex-end;
+}
+
 .face-panel.face-unmanaged::after {
   content: "";
   position: absolute;

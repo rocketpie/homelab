@@ -222,7 +222,10 @@ function faceParts(role, host) {
         faceControls(host),
       ];
     case 'unmanaged':
-      return [faceControls(host)];
+      return [
+        faceServiceLights(host),
+        faceControls(host),
+      ];
     default:
       return [
         faceBrand('SERVER', 'server'),
