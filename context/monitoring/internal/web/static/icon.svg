@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Silver rack with green heartbeat">
+  <defs>
+    <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4f7fa"/>
+      <stop offset="0.5" stop-color="#c8d1da"/>
+      <stop offset="1" stop-color="#8d99a6"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#24313d"/>
+      <stop offset="1" stop-color="#101820"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#0d141b"/>
+  <rect x="12" y="7" width="40" height="50" rx="5" fill="url(#silver)" stroke="#5b6773" stroke-width="2"/>
+  <rect x="17" y="12" width="30" height="40" rx="2.5" fill="url(#panel)"/>
+  <g stroke="#42515f" stroke-width="1.5" stroke-linecap="round">
+    <path d="M21 18h22"/>
+    <path d="M21 46h22"/>
+  </g>
+  <g fill="#6f7b88">
+    <circle cx="14.5" cy="13" r="1.1"/>
+    <circle cx="14.5" cy="51" r="1.1"/>
+    <circle cx="49.5" cy="13" r="1.1"/>
+    <circle cx="49.5" cy="51" r="1.1"/>
+  </g>
+  <path d="M7 32h13l4-8 5 17 4-11 3 2h21" fill="none" stroke="#39e27f" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
