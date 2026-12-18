@@ -155,6 +155,9 @@ in normally afterward.
 - E-mail code: 15 minutes, single use.
 - Authorized session: 30 days. When fewer than 7 days remain, a request slides
   the expiry back to 30 days. `last_seen_at` is updated at most every 5 minutes.
+  The browser cookie is refreshed to match the server expiry on authenticated
+  requests, including when a pending cookie is upgraded after out-of-band
+  confirmation.
 - Every request re-checks `status = 'authorized'`, `expires_at > now`, and that
   the `users` row still exists.
 

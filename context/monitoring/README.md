@@ -203,7 +203,9 @@ path.
 
 ## Security notes
 
-- Cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` on HTTPS.
+- Cookies are `HttpOnly`, `SameSite=Lax`, persistent (`Max-Age` + `Expires`),
+  and `Secure` on HTTPS. The cookie lifetime is refreshed to match the session
+  on authenticated requests.
 - Only token hashes are at rest. Logs contain live links only in `log` mail mode.
 - Unknown addresses receive the same response as known ones.
 - The app must not be exposed without the Caddy TLS front.

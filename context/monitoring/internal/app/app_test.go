@@ -504,6 +504,90 @@ func TestAdminListsAndConfirmsOpenLoginRequest(t *testing.T) {
 	}
 }
 
+func TestAdminConfirmationUpgradesPendingCookie(t *testing.T) {
+	env := newTestEnv(t)
+	env.createUser(t, "admin@example.com", true)
+	env.createUser(t, "user@example.com", false)
+	adminCookie := env.login(t, "admin@example.com")
+	userCookie, _ := env.requestCode(t, "user@example.com")
+
+	var logins struct {
+		Logins []struct {
+			ID int64 `json:"id"`
+		} `json:"logins"`
+	}
+	env.do(t, "GET", "/api/admin/logins", nil, adminCookie, nil).json(t, &logins)
+	if len(logins.Logins) != 1 {
+		t.Fatalf("unexpected open logins: %+v", logins)
+	}
+
+	confirmed := env.do(t, "POST",
+		"/api/admin/logins/"+itoa(logins.Logins[0].ID)+"/confirm", nil, adminCookie, nil)
+	if confirmed.status != http.StatusOK {
+		t.Fatalf("confirm login request status %d body %s", confirmed.status, confirmed.body)
+	}
+
+	status := env.do(t, "GET", "/api/auth/status", nil, userCookie, nil)
+	if status.status != http.StatusOK {
+		t.Fatalf("auth status %d body %s", status.status, status.body)
+	}
+	var body struct {
+		Status string `json:"status"`
+	}
+	status.json(t, &body)
+	if body.Status != store.StatusAuthorized {
+		t.Fatalf("unexpected auth status: %+v", body)
+	}
+	upgraded := cookieNamed(status.cookies, env.cfg.CookieName)
+	if upgraded == nil {
+		t.Fatal("authorized status did not refresh the browser cookie")
+	}
+	if minimum := (env.cfg.SessionDays*24*60 - 60) * 60; upgraded.MaxAge < minimum {
+		t.Fatalf("cookie was not upgraded to the session lifetime: MaxAge=%d", upgraded.MaxAge)
+	}
+	if upgraded.Expires.Before(time.Now().Add(29 * 24 * time.Hour)) {
+		t.Fatalf("cookie Expires was not upgraded: %v", upgraded.Expires)
+	}
+}
+
+func TestSessionCookieSlidesWithServerSession(t *testing.T) {
+	env := newTestEnv(t)
+	env.createUser(t, "admin@example.com", true)
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	requestedAt := now.Add(-24*24*time.Hour - 5*time.Minute)
+	raw, token, err := env.store.CreateLoginToken(
+		ctx, "admin@example.com", "test-agent", "127.0.0.1", 60*time.Minute, requestedAt)
+	if err != nil {
+		t.Fatalf("create login token: %v", err)
+	}
+	code, err := env.store.CreateConfirmation(ctx, token.ID, 15*time.Minute, requestedAt)
+	if err != nil {
+		t.Fatalf("create confirmation: %v", err)
+	}
+	if _, err := env.store.ConfirmLogin(
+		ctx, raw, code, 30*24*time.Hour, now.Add(-24*24*time.Hour)); err != nil {
+		t.Fatalf("confirm login: %v", err)
+	}
+
+	cookie := &http.Cookie{Name: env.cfg.CookieName, Value: raw}
+	response := env.do(t, "GET", "/api/session", nil, cookie, nil)
+	if response.status != http.StatusOK {
+		t.Fatalf("session status %d body %s", response.status, response.body)
+	}
+	refreshed := cookieNamed(response.cookies, env.cfg.CookieName)
+	if refreshed == nil {
+		t.Fatal("authenticated request did not refresh the browser cookie")
+	}
+	if minimum := (env.cfg.SessionDays*24*60 - 60) * 60; refreshed.MaxAge < minimum {
+		t.Fatalf("slid cookie was not refreshed to the session lifetime: MaxAge=%d", refreshed.MaxAge)
+	}
+	if _, err := env.store.SessionByToken(ctx, raw, now.Add(20*24*time.Hour)); err != nil {
+		t.Fatalf("session was not slid forward: %v", err)
+	}
+}
+
 func TestAdminRevokesOpenLoginRequest(t *testing.T) {
 	env := newTestEnv(t)
 	env.createUser(t, "admin@example.com", true)

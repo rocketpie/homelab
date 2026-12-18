@@ -164,14 +164,27 @@ func (a *App) withSession(next http.Handler) http.Handler {
 			now := time.Now().UTC()
 			session, err := a.store.SessionByToken(r.Context(), raw, now)
 			if err == nil {
-				ctx := context.WithValue(r.Context(), sessionContextKey{}, &session)
-				r = r.WithContext(ctx)
-
 				if session.LastSeenAt.IsZero() || now.Sub(session.LastSeenAt) > touchInterval {
 					if err := a.store.TouchSession(r.Context(), session.ID, now, a.sessionTTL()); err != nil {
 						a.log.Warn("could not touch session", "error", err)
+					} else if session.ExpiresAt.Before(now.Add(store.SessionRenewWindow)) {
+						session.ExpiresAt = now.Add(a.sessionTTL())
 					}
 				}
+
+				// Keep the browser cookie in step with the server session. This
+				// upgrades a pending cookie after out-of-band confirmation and
+				// carries sliding renewals forward.
+				if r.URL.Path != "/api/auth/logout" && r.URL.Path != "/logout" {
+					maxAge := int(session.ExpiresAt.Sub(now) / time.Second)
+					if maxAge < 1 {
+						maxAge = 1
+					}
+					a.setSessionCookie(w, raw, maxAge)
+				}
+
+				ctx := context.WithValue(r.Context(), sessionContextKey{}, &session)
+				r = r.WithContext(ctx)
 			} else if !errors.Is(err, store.ErrNotFound) {
 				a.log.Warn("could not load session", "error", err)
 			}
@@ -356,6 +369,7 @@ func (a *App) setSessionCookie(w http.ResponseWriter, raw string, maxAgeSeconds 
 		Secure:   a.cfg.CookieSecure,
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   maxAgeSeconds,
+		Expires:  time.Now().UTC().Add(time.Duration(maxAgeSeconds) * time.Second),
 	})
 }
 
@@ -368,6 +382,7 @@ func (a *App) clearSessionCookie(w http.ResponseWriter) {
 		Secure:   a.cfg.CookieSecure,
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   -1,
+		Expires:  time.Unix(0, 0).UTC(),
 	})
 }
 
