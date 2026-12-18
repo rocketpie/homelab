@@ -37,6 +37,7 @@ the host owns:
 - `~/.homelab/environments/` the environment store
 - `~/.homelab/environments/<name>/repo/` environment encrypted vault files mirroring repository paths.
 - `~/.homelab/environments/<name>/ssh/` environment SSH identities.
+- `~/.homelab/state/active-environment.json` persistent host-only record of the loaded environment (survives reboot).
 - `/dev/shm/homelab/` tmpfs runtime directory
 - `/dev/shm/homelab/control/` host-only tmpfs data. 
 - `/dev/shm/homelab/homelab-active/` container-shared tmpfs data (bind source).
@@ -115,26 +116,40 @@ If the target environment is already active, the script prints that and exits.
 
 1. Validate that all target `vault.yml` files are encrypted.
 2. Read the target vault password and SSH passphrase.
-3. Deactivate the current environment: save its repository vaults (unless
-   `-NoSave`), remove them from the repository, stop the host `ssh-agent`, and clear the active state.
+3. Save the current loaded environment's repository vaults to its store, remove
+   them from the repository, stop the host `ssh-agent`, and clear the runtime state.
 4. Load the target: load its stored `vault.yml` files into the repository
-   and write its vault password to `vault_pass`, Start a new host `ssh-agent` with the target environment's key.
-5. Write the new state to `control/active-environment.json` and `homelab-active/homelab-environment.json`.
+   and write its vault password to `vault_pass`, start a new host `ssh-agent` with the target environment's key.
+5. Write the new state to `control/active-environment.json`, `homelab-active/homelab-environment.json`, and `~/.homelab/state/active-environment.json`.
 
 Saving mirrors the repository: it copies all adds, edits and deletes into the store.
 
-## Deactivating
+## Saving changes
 
-`pwsh Set-Environment.ps1 -Deactivate` saves the active repository vaults into
-the environment store, deletes all active `vault.yml` files from the repository,
-stops the host `ssh-agent`, and removes all files from the runtime directory.
-The container is left without any active vault files, password, or agent socket.
-Add `-NoSave` to discard the active repository vaults instead of saving them.
+`pwsh Set-Environment.ps1 -Save` copies the loaded environment's repository
+vaults into its environment store and keeps the environment active. It does not
+need the vault password or SSH agent, so it also works after a reboot while the
+runtime is inactive. If vault files were edited or removed, the store is updated
+to match the repository.
 
-`-Deactivate` has no environment argument, so the state file is the only record of which environment owned the vault files currently in the  repository.
+`-Save` is standalone and cannot be combined with `-Environment` or `-Clear`.
 
-If repository vault files exist but no active runtime is present, deactivate refuses to remove them.
-Use `-NoSave` to discard them without saving, or `-Force` to override the same check.
+## Clearing
+
+`pwsh Set-Environment.ps1 -Clear` does not save. It deletes the repository
+`vault.yml` files, stops the host `ssh-agent`, removes the runtime files, and
+removes the persistent loaded-environment record. The container is left without
+any active vault files, password, or agent socket.
+
+If the repository vaults differ from the loaded environment's store, `-Clear`
+refuses and lists the added, modified, or removed vaults. Run `-Save` first to
+keep the changes, or use `-Clear -Force` to discard them.
+
+Comparing the repository to the store uses the persistent loaded-environment
+record, so after a reboot the script still knows which environment owned the
+repository vaults. With no pending changes, clearing succeeds without an orphan
+error. If repository vault files exist but no loaded-environment record exists
+at all, the script refuses to guess; use `-Force` to discard them.
 
 
 ## `run.ps1` uses the active environment
@@ -187,8 +202,7 @@ It uses the active environment's password through `vault_pass.ps1` and sets
   it. Inactive passwords are never present.
 - Remembered secrets live in the host session's environment. They are not
   mounted into the container, but every child process started from that session
-  inherits them. Run `./Set-Environment.ps1 -ClearSecretCache` when the
-  convenience is no longer needed.
+  inherits them. Close the host session when the convenience is no longer needed.
 - `<runtime>/homelab-active/` is mounted read-write so the container can
   connect to `active.sock`. The container can also rewrite `vault_pass` and the
   published `homelab-environment.json`; the host MUST NOT trust this copy,
@@ -208,11 +222,16 @@ It uses the active environment's password through `vault_pass.ps1` and sets
   Can't do that if you have access to the secret store inside it. Run the command from the host.
 - **"Runtime root ... is not tmpfs"** — `/dev/shm` is not mounted as tmpfs.
   Fix the host mount; the runtime root must not be pointed at persistent storage.
-- **"repository ... vault.yml file(s) but no active runtime environment"** — the
-  host rebooted or the tmpfs runtime was cleared. The script will not guess
-  which environment owned the repository vaults. Re-run a switch with `-Force`
-  to override, or with `-NoSave` to discard the repository vaults. 
-  Alternatively, move the vault files into their environment store first.
+- **"repository ... vault.yml file(s) but no loaded environment record"** — the
+  script cannot attribute the repository vaults to any environment. This can
+  happen if the record was deleted or the vaults were copied in manually. Move
+  the vault files into their environment store, or use `-Force` to discard them.
+- **"Pending vault changes"** — the repository vaults differ from the loaded
+  environment's store. Run `-Save` to store them, or `-Clear -Force` to discard
+  them before switching.
+- **Runtime is not active after a reboot** — the persistent record still
+  identifies the loaded environment and compares vaults. Run
+  `Set-Environment.ps1 -Environment <name>` to reactivate the runtime.
 - **"SSH agent socket not found"** — the active environment is stale, or the
   container was started without the `~/.homelab-active` mount. Run
   `Set-Environment.ps1 -Environment <name>` on the host and restart the

@@ -27,19 +27,17 @@ param(
     [string]$Environment,
 
     [Parameter(ParameterSetName = "Switch")]
-    [Parameter(ParameterSetName = "Deactivate")]
-    [switch]$NoSave,
-
-    [Parameter(ParameterSetName = "Switch")]
     [switch]$RememberMe,
 
+    [Parameter(ParameterSetName = "Switch")]
+    [Parameter(ParameterSetName = "Clear")]
     [switch]$Force,
 
-    [Parameter(ParameterSetName = "Deactivate")]
-    [switch]$Deactivate,
+    [Parameter(ParameterSetName = "Save")]
+    [switch]$Save,
 
-    [Parameter(ParameterSetName = "ForgetMe")]
-    [switch]$ForgetMe,
+    [Parameter(ParameterSetName = "Clear")]
+    [switch]$Clear,
 
     [Parameter(ParameterSetName = "Help")]
     [switch]$Help
@@ -78,6 +76,9 @@ $script:RuntimeDir = Join-Path $RuntimeRoot "homelab-active"
 
 $repoRoot = $PSScriptRoot
 $statePath = Join-Path $ControlDir "active-environment.json"
+# Host-only persistent record of which environment owns the repository vaults.
+# It survives a reboot so vaults can still be attributed after tmpfs is cleared.
+$loadedStatePath = Join-Path (Join-Path $HOME ".homelab/state") "active-environment.json"
 $publishedStatePath = Join-Path $RuntimeDir "homelab-environment.json"
 $vaultPasswordPath = Join-Path $RuntimeDir "vault_pass"
 $agentSocketPath = Join-Path $RuntimeDir "active.sock"
@@ -94,11 +95,11 @@ function Main {
         "Switch" {
             Invoke-Switch
         }
-        "Deactivate" {
-            Invoke-Deactivate
+        "Save" {
+            Invoke-Save
         }
-        "ForgetMe" {
-            Invoke-ForgetMe
+        "Clear" {
+            Invoke-Clear
         }
         "Help" {
             Write-Help
@@ -126,8 +127,9 @@ function Write-Help {
     Write-Host "Run this on the container host, not inside the dev container."
     Write-Host "Usage:"
     Write-Host "  pwsh Set-Environment.ps1"
-    Write-Host "  pwsh Set-Environment.ps1 [-Environment] <name> [-NoSave] [-Force]"
-    Write-Host "  pwsh Set-Environment.ps1 -Deactivate [-NoSave] [-Force]"
+    Write-Host "  pwsh Set-Environment.ps1 [-Environment] <name> [-Force] [-RememberMe]"
+    Write-Host "  pwsh Set-Environment.ps1 -Save"
+    Write-Host "  pwsh Set-Environment.ps1 -Clear [-Force]"
     Write-Host "  pwsh Set-Environment.ps1 -Help"
     Write-Host ""
     Write-Host "Environment variables:"
@@ -135,18 +137,21 @@ function Write-Help {
     Write-Host "current environment store: $EnvRoot"
     Write-Host ""
     Write-Host "Options:"
-    Write-Host "  -Environment <name>  Switch to an environment; auto-create it if missing"
-    Write-Host "  -NoSave              discard current repo vaults when switching or deactivating. Do NOT save them to the store."
-    Write-Host "  -Force               Allow unmanaged repo vaults, or clearing repo vaults without an active runtime"
-    Write-Host "  -Deactivate          Save active vaults (unless -NoSave), remove them from the repo, stop the agent, and clear the active environment"
+    Write-Host "  -Environment <name>  Switch to an environment; auto-create it if missing. Saves the current repository vaults first."
+    Write-Host "  -Save                Save the current repository vaults into the loaded environment store and stay active."
+    Write-Host "  -Clear               Remove repository vaults, stop the agent, and clear the loaded environment. Does not save."
+    Write-Host "  -Force               With -Clear: discard pending vault changes. With -Environment: override unknown orphaned repo vaults."
     Write-Host ""
     Write-Host "Switching from an existing environment:"
-    Write-Host "  Deactivates the current environment, then loads the target."
+    Write-Host "  Saves the current repository vaults to its store, then loads the target."
     Write-Host "  If saving fails, the repository is left unchanged."
+    Write-Host "  To discard changes instead, run '-Clear -Force' first, then switch."
+    Write-Host ""
+    Write-Host "Clearing an environment:"
+    Write-Host "  -Clear refuses when pending vault changes exist. Run -Save first, or use '-Clear -Force' to discard them."
     Write-Host ""
     Write-Host "Advanced Options:"
     Write-Host "  -RememberMe          Remember entered vault and SSH passphrases for this host session"
-    Write-Host "  -ForgetMe            Forget all entered vault and SSH passphrases from this host session"
 }
 
 function Assert-Host {
@@ -246,6 +251,58 @@ function Get-ActiveState {
     return $raw | ConvertFrom-Json
 }
 
+function Set-LoadedState([string]$Environment, [object[]]$ManagedVaults = @(), [string]$LoadedAt = "") {
+    $loadedStateDirectory = Split-Path -Parent $loadedStatePath
+    New-Item -ItemType Directory -Force -Path $loadedStateDirectory | Out-Null
+    if ($IsLinux -or $IsMacOS) {
+        & chmod 700 $loadedStateDirectory
+        if ($LASTEXITCODE -ne 0) {
+            throw "Could not set permissions on '$loadedStateDirectory'."
+        }
+    }
+
+    if ([string]::IsNullOrWhiteSpace($LoadedAt)) {
+        $LoadedAt = (Get-Date).ToUniversalTime().ToString("o")
+    }
+
+    $state = [ordered]@{
+        environment   = $Environment
+        loadedAt      = $LoadedAt
+        updatedAt     = (Get-Date).ToUniversalTime().ToString("o")
+        managedVaults = @($ManagedVaults)
+    }
+    Write-JsonFile $loadedStatePath $state
+}
+
+function Remove-LoadedState {
+    Remove-Item -LiteralPath $loadedStatePath -Force -ErrorAction SilentlyContinue
+}
+
+function Get-LoadedState {
+    if (Test-Path -LiteralPath $loadedStatePath) {
+        $raw = Get-Content -LiteralPath $loadedStatePath -Raw
+        if (-not [string]::IsNullOrWhiteSpace($raw)) {
+            return $raw | ConvertFrom-Json
+        }
+    }
+
+    # Migrate an existing live runtime state into the persistent record.
+    $activeState = Get-ActiveState
+    if ($null -ne $activeState -and -not [string]::IsNullOrWhiteSpace($activeState.environment)) {
+        Set-LoadedState $activeState.environment @($activeState.managedVaults) ([string]$activeState.updatedAt)
+        return Get-LoadedState
+    }
+
+    return $null
+}
+
+function Test-ActiveRuntime([object]$ActiveState) {
+    if ($null -eq $ActiveState) {
+        return $false
+    }
+    return (Test-Path -LiteralPath $publishedStatePath) -and (Test-Path -LiteralPath $agentSocketPath)
+}
+
 function Get-RepoVaultFiles {
     return @(
         Get-ChildItem -LiteralPath $repoRoot -Recurse -File -Filter "vault.yml" -ErrorAction SilentlyContinue |
@@ -264,8 +321,8 @@ function Get-EnvironmentVaultFiles([string]$EnvDir) {
     )
 }
 
-function Assert-NoOrphanedRuntime([object]$ActiveState, [object[]]$RepoVaults, [bool]$AllowDiscard = $false) {
-    if ($null -ne $ActiveState) {
+function Assert-NoOrphanedRepository([object]$LoadedState, [object[]]$RepoVaults) {
+    if ($null -ne $LoadedState) {
         return
     }
 
@@ -275,16 +332,73 @@ function Assert-NoOrphanedRuntime([object]$ActiveState, [object[]]$RepoVaults, [
     }
 
     if ($forceEnabled) {
-        Write-Warning "Repository contains $vaultCount encrypted vault.yml file(s) but no active runtime environment was found. Continuing because -Force was supplied."
+        Write-Warning "Repository contains $vaultCount encrypted vault.yml file(s) but no loaded environment record was found. Continuing because -Force was supplied; these vault files will be discarded."
         return
     }
 
-    if ($AllowDiscard) {
-        Write-Warning "Repository contains $vaultCount encrypted vault.yml file(s) but no active runtime environment was found. Continuing because -NoSave was supplied; the repository vault files will be discarded."
-        return
+    throw "Repository contains $vaultCount encrypted vault.yml file(s) but no loaded environment record was found at '$loadedStatePath'. The script will not guess which environment owned them. Re-run with -Force to discard them, or move the vault files into their environment store first."
+}
+
+function Get-VaultFileHash([string]$Path) {
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
+}
+
+function Get-VaultChanges([string]$EnvDir) {
+    $repoHashes = @{}
+    foreach ($vault in (Get-RepoVaultFiles)) {
+        $relative = Get-RelativePath $repoRoot $vault.FullName
+        $repoHashes[$relative] = Get-VaultFileHash $vault.FullName
     }
 
-    throw "Repository contains $vaultCount encrypted vault.yml file(s) but no active runtime environment was found at '$RuntimeRoot'. This usually means the host rebooted or the tmpfs runtime was cleared. Re-run with -Force to override, or move the vault files into their environment store first."
+    $storeHashes = @{}
+    $repoVaultsDir = Join-Path $EnvDir "repo"
+    foreach ($vault in (Get-EnvironmentVaultFiles $EnvDir)) {
+        $relative = Get-RelativePath $repoVaultsDir $vault.FullName
+        $storeHashes[$relative] = Get-VaultFileHash $vault.FullName
+    }
+
+    $added = @()
+    $modified = @()
+    $removed = @()
+
+    foreach ($relative in $repoHashes.Keys) {
+        if (-not $storeHashes.ContainsKey($relative)) {
+            $added += $relative
+        }
+        elseif ($repoHashes[$relative] -ne $storeHashes[$relative]) {
+            $modified += $relative
+        }
+    }
+
+    foreach ($relative in $storeHashes.Keys) {
+        if (-not $repoHashes.ContainsKey($relative)) {
+            $removed += $relative
+        }
+    }
+
+    $added = @($added | Sort-Object)
+    $modified = @($modified | Sort-Object)
+    $removed = @($removed | Sort-Object)
+    return [pscustomobject]@{
+        Added      = $added
+        Modified   = $modified
+        Removed    = $removed
+        HasChanges = (($added.Count + $modified.Count + $removed.Count) -gt 0)
+    }
+}
+
+function Get-VaultChangesText([object]$Changes) {
+    $lines = @()
+    foreach ($path in $Changes.Added) {
+        $lines += "  added: $path"
+    }
+    foreach ($path in $Changes.Modified) {
+        $lines += "  modified: $path"
+    }
+    foreach ($path in $Changes.Removed) {
+        $lines += "  removed: $path"
+    }
+    return ($lines -join "`n")
 }
 
 function Assert-Encrypted([string]$FilePath) {
@@ -520,9 +634,13 @@ function Invoke-List {
         return
     }
 
+    $loadedState = Get-LoadedState
     $activeState = Get-ActiveState
     foreach ($environmentDir in (Get-ChildItem -LiteralPath $EnvRoot -Directory | Sort-Object Name)) {
-        $activeMarker = if ($null -ne $activeState -and $activeState.environment -eq $environmentDir.Name) { " (active)" } else { "" }
+        $activeMarker = ""
+        if ($null -ne $loadedState -and $loadedState.environment -eq $environmentDir.Name) {
+            $activeMarker = if ($null -ne $activeState -and $activeState.environment -eq $environmentDir.Name -and (Test-ActiveRuntime $activeState)) { " (active)" } else { " (loaded)" }
+        }
         $vaultCount = @(Get-EnvironmentVaultFiles $environmentDir.FullName).Count
         $keyExists = Test-Path -LiteralPath (Join-Path $environmentDir.FullName "ssh/ansible")
         Write-Host ("{0}{1}  vaults={2} key={3}" -f $environmentDir.Name, $activeMarker, $vaultCount, $keyExists)
@@ -531,22 +649,54 @@ function Invoke-List {
 
 function Invoke-Status {
     $activeState = Get-ActiveState
+    $loadedState = Get-LoadedState
     $repoVaults = @(Get-RepoVaultFiles)
     $rememberedSecretCount = @(Get-ChildItem Env: | Where-Object { $_.Name -like "HOMELAB_KEY_*" }).Count
     Write-Host "Remembered secrets: $rememberedSecretCount"
-    if ($null -eq $activeState) {
-        Write-Host "No active environment."
+
+    if ($null -eq $loadedState) {
+        Write-Host "No loaded environment."
         if ($repoVaults.Count -gt 0) {
-            Write-Warning "Repository contains $($repoVaults.Count) encrypted vault.yml file(s) but no active runtime environment was found at '$RuntimeRoot'. This usually means the host rebooted or the tmpfs runtime was cleared. Re-run a switch with -Force to override, or -Deactivate -Force to clear them."
+            if ($forceEnabled) {
+                Write-Host "Repository contains $($repoVaults.Count) encrypted vault.yml file(s) with no loaded environment record."
+            }
+            else {
+                Write-Warning "Repository contains $($repoVaults.Count) encrypted vault.yml file(s) but no loaded environment record was found. Re-run with -Force to discard them, or move the vault files into their environment store first."
+            }
         }
         return
     }
 
-    Write-Host "Active environment: $($activeState.environment)"
+    $environment = $loadedState.environment
+    Write-Host "Loaded environment: $environment"
+    Write-Host "Loaded at: $($loadedState.loadedAt)"
+    Write-Host "Managed vaults: $(@($loadedState.managedVaults).Count)"
+    Write-Host "Persistent state file: $loadedStatePath"
+
+    $environmentDir = Get-EnvironmentDir $environment
+    if (-not (Test-Path -LiteralPath $environmentDir)) {
+        Write-Warning "Loaded environment directory is missing: $environmentDir"
+    }
+    else {
+        $changes = Get-VaultChanges $environmentDir
+        if ($changes.HasChanges) {
+            $details = Get-VaultChangesText $changes
+            Write-Warning "Pending vault changes for environment '$environment':`n$details`nRun 'pwsh Set-Environment.ps1 -Save' to save them, or 'pwsh Set-Environment.ps1 -Clear -Force' to discard them."
+        }
+        else {
+            Write-Host "Pending vault changes: none (repository matches environment store)."
+        }
+    }
+
+    if (-not (Test-ActiveRuntime $activeState)) {
+        Write-Host "Runtime: not active in this boot."
+        Write-Host "Run 'pwsh Set-Environment.ps1 -Environment $environment' to reactivate it."
+        return
+    }
+
+    Write-Host "Runtime root: $RuntimeRoot"
     Write-Host "Generation: $($activeState.generation)"
     Write-Host "Updated: $($activeState.updatedAt)"
-    Write-Host "Managed vaults: $(@($activeState.managedVaults).Count)"
-    Write-Host "Runtime root: $RuntimeRoot"
     Write-Host "Vault password file: $vaultPasswordPath (exists: $(Test-Path -LiteralPath $vaultPasswordPath))"
     Write-Host "SSH agent socket: $agentSocketPath (exists: $(Test-Path -LiteralPath $agentSocketPath))"
     Write-Host "Published state file: $publishedStatePath (exists: $(Test-Path -LiteralPath $publishedStatePath))"
@@ -560,26 +710,11 @@ function Invoke-Status {
     }
 }
 
-function Clear-ActiveEnvironment([bool]$SaveVaults = $true) {
-    $activeState = Get-ActiveState
+function Clear-ActiveEnvironment {
     $repoVaults = @(Get-RepoVaultFiles)
-
-    $environment = $null
-    $environmentDir = $null
-    $savedVaultCount = 0
-
-    if ($null -ne $activeState) {
-        $environment = $activeState.environment
-        $environmentDir = Get-EnvironmentDir $environment
-        if (-not (Test-Path -LiteralPath $environmentDir)) {
-            throw "Active environment '$environment' directory is missing: $environmentDir"
-        }
-
-        if ($SaveVaults) {
-            Copy-RepoVaultsToEnvironment $environmentDir
-            $savedVaultCount = @(Get-EnvironmentVaultFiles $environmentDir).Count
-        }
-    }
+    $loadedState = Get-LoadedState
+    $environment = if ($null -ne $loadedState) { [string]$loadedState.environment } else { $null }
+    $environmentDir = if ($null -ne $environment) { Get-EnvironmentDir $environment } else { $null }
 
     if ($repoVaults.Count -gt 0) {
         Remove-RepoVaults
@@ -589,34 +724,82 @@ function Clear-ActiveEnvironment([bool]$SaveVaults = $true) {
     Remove-Item -LiteralPath $vaultPasswordPath -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $publishedStatePath -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $statePath -Force -ErrorAction SilentlyContinue
+    Remove-LoadedState
 
     return [pscustomobject]@{
         Environment       = $environment
         EnvironmentDir    = $environmentDir
-        SavedVaultCount   = $savedVaultCount
         RemovedVaultCount = $repoVaults.Count
     }
 }
 
-function Invoke-Deactivate {
+function Invoke-Save {
+    Assert-Host
+
+    $loadedState = Get-LoadedState
+    if ($null -eq $loadedState) {
+        throw "No loaded environment to save. Run 'pwsh Set-Environment.ps1 -Environment <name>' first."
+    }
+
+    $environment = [string]$loadedState.environment
+    $environmentDir = Get-EnvironmentDir $environment
+    if (-not (Test-Path -LiteralPath $environmentDir)) {
+        throw "Loaded environment '$environment' directory is missing: $environmentDir"
+    }
+
+    Copy-RepoVaultsToEnvironment $environmentDir
+    $savedVaultCount = @(Get-EnvironmentVaultFiles $environmentDir).Count
+    $managedVaults = @(Get-RepoVaultFiles | ForEach-Object { Get-RelativePath $repoRoot $_.FullName })
+    Set-LoadedState $environment $managedVaults ([string]$loadedState.loadedAt)
+
+    Write-Host "Saved $savedVaultCount vault file(s) from the repository to $environmentDir."
+    $activeState = Get-ActiveState
+    if (Test-ActiveRuntime $activeState) {
+        Write-Host "Environment '$environment' remains active."
+    }
+    else {
+        Write-Host "Runtime for '$environment' is not active in this boot. Run 'pwsh Set-Environment.ps1 -Environment $environment' to reactivate it."
+    }
+}
+
+function Invoke-Clear {
     Assert-Host
     Initialize-RuntimeDir
-    Assert-NoOrphanedRuntime (Get-ActiveState) @(Get-RepoVaultFiles) -AllowDiscard:$NoSave
 
-    $result = Clear-ActiveEnvironment -SaveVaults (-not $NoSave)
-    if ($null -ne $result.Environment) {
-        Write-Host "Deactivated environment '$($result.Environment)'."
-        if ($NoSave) {
-            Write-Host "Discarded $($result.RemovedVaultCount) repository vault file(s) without saving them to $($result.EnvironmentDir)."
+    $loadedState = Get-LoadedState
+    $repoVaults = @(Get-RepoVaultFiles)
+    Assert-NoOrphanedRepository $loadedState $repoVaults
+
+    if ($null -ne $loadedState) {
+        $environment = [string]$loadedState.environment
+        $environmentDir = Get-EnvironmentDir $environment
+        if (-not (Test-Path -LiteralPath $environmentDir)) {
+            throw "Loaded environment '$environment' directory is missing: $environmentDir"
         }
-        else {
-            Write-Host "Saved $($result.SavedVaultCount) vault file(s) to $($result.EnvironmentDir) and removed them from the repository."
+
+        $changes = Get-VaultChanges $environmentDir
+        if ($changes.HasChanges -and -not $forceEnabled) {
+            $details = Get-VaultChangesText $changes
+            throw "Environment '$environment' has pending repository vault changes:`n$details`nRun 'pwsh Set-Environment.ps1 -Save' to save them first, or 'pwsh Set-Environment.ps1 -Clear -Force' to discard them."
+        }
+    }
+
+    $result = Clear-ActiveEnvironment
+    if ($null -ne $result.Environment) {
+        Write-Host "Cleared environment '$($result.Environment)'."
+        if ($result.RemovedVaultCount -gt 0) {
+            if ($forceEnabled) {
+                Write-Host "Discarded $($result.RemovedVaultCount) repository vault file(s) without saving them."
+            }
+            else {
+                Write-Host "Removed $($result.RemovedVaultCount) repository vault file(s); they matched the environment store."
+            }
         }
     }
     else {
-        Write-Host "No active environment."
+        Write-Host "No loaded environment."
         if ($result.RemovedVaultCount -gt 0) {
-            Write-Host "Removed $($result.RemovedVaultCount) unmanaged repository vault file(s)."
+            Write-Host "Discarded $($result.RemovedVaultCount) unmanaged repository vault file(s)."
         }
     }
 }
@@ -633,14 +816,15 @@ function Invoke-Switch {
     }
 
     $activeState = Get-ActiveState
-    if ($null -ne $activeState -and $activeState.environment -eq $Environment) {
+    $loadedState = Get-LoadedState
+    if ($null -ne $activeState -and $activeState.environment -eq $Environment -and (Test-ActiveRuntime $activeState)) {
         Write-Host "Environment '$Environment' is already active."
         return
     }
 
-    # Validate the deactivation precondition before prompting for target secrets,
-    # so a cleared runtime fails immediately instead of after both prompts.
-    Assert-NoOrphanedRuntime $activeState @(Get-RepoVaultFiles) -AllowDiscard:$NoSave
+    # Validate the orphan precondition before prompting for target secrets,
+    # so an unattributable repository fails immediately instead of after both prompts.
+    Assert-NoOrphanedRepository $loadedState @(Get-RepoVaultFiles)
 
     Initialize-RuntimeDir
     $key = Get-EnvironmentKey $envDir
@@ -657,10 +841,23 @@ function Invoke-Switch {
     }
     $sshPassphraseInfo = Get-EnvironmentSshPassphrase $Environment $key.PrivateKey
 
-    # Deactivate the current environment, then load the target.
-    $null = Clear-ActiveEnvironment -SaveVaults (-not $NoSave)
+    # Save the current repository vaults to their loaded environment by default,
+    # then clear the runtime before loading the target.
+    if ($null -ne $loadedState) {
+        $currentEnvironment = [string]$loadedState.environment
+        $currentEnvironmentDir = Get-EnvironmentDir $currentEnvironment
+        if (-not (Test-Path -LiteralPath $currentEnvironmentDir)) {
+            throw "Loaded environment '$currentEnvironment' directory is missing: $currentEnvironmentDir"
+        }
+        Copy-RepoVaultsToEnvironment $currentEnvironmentDir
+    }
+
+    $null = Clear-ActiveEnvironment
 
     $managedVaults = @(Copy-EnvironmentVaultsToRepo $envDir)
+    # Record the target as loaded as soon as its vaults are in the repository, so
+    # a failure while starting the agent still leaves the vaults attributable.
+    Set-LoadedState $Environment $managedVaults
     if ($managedVaults.Count -gt 0) {
         Write-ActiveVaultPassword $targetVaultPassword
     }
@@ -774,17 +971,6 @@ function Set-RememberedSecret([string]$Environment, [string]$Kind, [string]$Valu
 function Clear-RememberedSecret([string]$Environment, [string]$Kind) {
     $variableName = Get-SecretCacheVariableName $Environment $Kind
     Remove-Item -Path "Env:$variableName" -ErrorAction SilentlyContinue
-}
-
-function Invoke-ForgetMe {
-    Assert-Host
-
-    $variables = @(Get-ChildItem Env: | Where-Object { $_.Name -like "HOMELAB_KEY_*" })
-    foreach ($variable in $variables) {
-        Remove-Item -Path "Env:$($variable.Name)" -ErrorAction SilentlyContinue
-    }
-
-    Write-Host "Secret cache cleared ($($variables.Count) entries)."
 }
 
 function Test-PrivateKeyEncrypted([string]$PrivateKeyPath) {
