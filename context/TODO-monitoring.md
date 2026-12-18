@@ -325,6 +325,51 @@ Trivy scans the **running digests** from the observed inventory, so no per-host 
 - **Restic server metrics:** `add_restic_server_prometheus` exists but is disabled. Consider enabling it only when Prometheus is added.
 - **Backup operating state:** document that production timers are active even though the repo declares them disabled. The observed backup check is the authority for freshness.
 
+## Potential improvements
+
+### Kuma UI over VPN
+
+Expose Kuma's admin UI to VPN clients and link it from an admin-only `rackview`
+`/kuma` route.
+
+```text
+rackview /kuma  ── redirect ──>  https://kuma.vpn.lan:8443/
+                                         │
+                                    Caddy (tls internal)
+                                         │  only reachable over VPN
+                                         ▼
+                                 127.0.0.1:3001 (Kuma login)
+```
+
+- Add `kuma.vpn.lan` as a VPN-only alias for the gateway's VPN address.
+- Add a Caddy site `https://kuma.vpn.lan:8443` with `tls internal` and
+  `reverse_proxy 127.0.0.1:3001`.
+- Add an admin-gated `/kuma` route in `rackview` that redirects to the
+  configured `MONITORING_KUMA_UI_URL`.
+- Keep Kuma bound to loopback and keep Kuma's own authentication enabled.
+- Allow `8443/tcp` only on the VPN interface in UFW, and add assertions/tests
+  rejecting a public allow.
+
+**Open decision: accept or mitigate the UFW public-allow risk.** UFW is
+configuration that someone could later change to allow `8443` publicly, exposing
+Kuma's login page. Possible mitigations include binding Caddy to the VPN IP
+(possibly in a separate Caddy instance so a missing VPN interface cannot break
+the public site), a Caddy `remote_ip` guard, declarative public/VPN port lists
+with role assertions, and `ufw status`/`ss` verification in tests. Accepting
+means relying on review discipline, defense-in-depth from Kuma auth, and the
+existing config tests.
+
+**Discarded options:**
+
+- Serve Kuma under a `/kuma` subpath on `status.co3d.eu`.
+- Expose Kuma on `kuma.status.co3d.eu` with Caddy `forward_auth` and a widened
+  session cookie.
+- Move rackview under `/rackview` and serve Kuma at the root of `status.co3d.eu`.
+- Expose Kuma on a second public HTTPS port with short-lived rackview grants.
+- Put a rackview connection-tracking reverse proxy in front of Kuma.
+- Embed Kuma in an iframe at `status.co3d.eu/kuma` with Kuma auth disabled.
+- Terminate TLS directly in the Go backend.
+
 ## Phases
 
 ### Phase 0 - Decisions and contracts
