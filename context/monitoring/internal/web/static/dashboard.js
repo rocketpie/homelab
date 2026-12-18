@@ -2,8 +2,6 @@ const rack = document.querySelector('#rack');
 const summary = document.querySelector('#summary');
 const inventoryMeta = document.querySelector('#inventory-meta');
 const message = document.querySelector('#message');
-const externalSection = document.querySelector('#external-section');
-const external = document.querySelector('#external');
 const otherSection = document.querySelector('#other-section');
 const otherChecks = document.querySelector('#other-checks');
 const commit = document.querySelector('#commit');
@@ -71,18 +69,50 @@ function render(view) {
 
   if (!view.inventoryAvailable) {
     rack.replaceChildren(element('p', { class: 'rack-empty', text: view.message || 'No declared inventory yet.' }));
-    externalSection.hidden = true;
     otherSection.hidden = true;
     return;
   }
 
-  rack.replaceChildren(...hosts.map(hostUnit));
-
-  const externals = view.external || [];
-  externalSection.hidden = externals.length === 0;
-  external.replaceChildren(...externals.map(externalUnit));
+  rack.replaceChildren(...rackUnits(hosts));
 
   renderOtherMonitors(view.otherMonitors || []);
+}
+
+const SECTION_LABELS = {
+  unmanaged: 'Unmanaged',
+  managed: 'Managed',
+  proxmox: 'Proxmox',
+};
+
+function rackUnits(hosts) {
+  const groups = new Map();
+  for (const host of hosts) {
+    if (!groups.has(host.section)) {
+      groups.set(host.section, []);
+    }
+    groups.get(host.section).push(host);
+  }
+
+  const nodes = [];
+  const ordered = ['gateway', 'unmanaged', 'managed', 'proxmox'];
+  for (const section of ordered) {
+    const entries = groups.get(section) || [];
+    if (entries.length === 0) {
+      continue;
+    }
+    if (section !== 'gateway' && nodes.length > 0) {
+      nodes.push(rackDivider(SECTION_LABELS[section]));
+    }
+    nodes.push(...entries.map(hostUnit));
+  }
+
+  return nodes;
+}
+
+function rackDivider(label) {
+  return element('div', { class: 'rack-divider', role: 'separator', 'aria-label': label },
+    element('span', { class: 'rack-divider-label', text: label }),
+  );
 }
 
 const FACE_PROFILES = {
@@ -292,13 +322,6 @@ function serviceChip(service) {
     formatUptime(service.uptime1d),
   ].filter(Boolean).join(' · ');
   return chip;
-}
-
-function externalUnit(host) {
-  return element('div', { class: 'external-unit' },
-    element('strong', { text: host.id }),
-    element('span', { class: 'unit-meta', text: host.services?.length ? host.services.join(', ') : host.role }),
-  );
 }
 
 function renderOtherMonitors(monitors) {

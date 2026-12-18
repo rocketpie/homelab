@@ -59,9 +59,10 @@ local `lan`/`pxe.lan` address. `role` does not affect exposure.
 ### Role semantics
 
 The host `role` is a single primary classification for display and risk
-classification. In the current rackview it provides unit ordering and the label
-fallback when a host has no services. It is not used to decide
-which Ansible roles or playbooks run; those come from host groups and playbooks.
+classification. In the current rackview it provides section placement and
+ordering within the managed section, plus the label fallback when a host has no
+services. It is not used to decide which Ansible roles or playbooks run; those
+come from host groups and playbooks.
 
 `services` is the multi-valued list of monitored units. Each entry maps to the
 Uptime Kuma monitor contract `host/<id>/<service>`.

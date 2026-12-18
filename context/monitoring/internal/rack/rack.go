@@ -13,7 +13,6 @@ type View struct {
 	InventoryAvailable bool           `json:"inventoryAvailable"`
 	KumaAvailable      bool           `json:"kumaAvailable"`
 	Hosts              []Host         `json:"hosts"`
-	External           []ExternalHost `json:"external"`
 	OtherMonitors      []kuma.Monitor `json:"otherMonitors"`
 	Message            string         `json:"message,omitempty"`
 }
@@ -22,15 +21,10 @@ type Host struct {
 	ID       string    `json:"id"`
 	Role     string    `json:"role"`
 	Exposure string    `json:"exposure"`
+	Managed  bool      `json:"managed"`
+	Section  string    `json:"section"`
 	Status   string    `json:"status"`
 	Services []Service `json:"services"`
-}
-
-type ExternalHost struct {
-	ID       string   `json:"id"`
-	Role     string   `json:"role"`
-	Exposure string   `json:"exposure"`
-	Services []string `json:"services"`
 }
 
 type Service struct {
@@ -41,12 +35,18 @@ type Service struct {
 	Uptime1d       *float64 `json:"uptime1d,omitempty"`
 }
 
+const (
+	sectionGateway   = "gateway"
+	sectionUnmanaged = "unmanaged"
+	sectionManaged   = "managed"
+	sectionProxmox   = "proxmox"
+)
+
 func Unavailable(message string) View {
 	return View{
 		InventoryAvailable: false,
 		KumaAvailable:      false,
 		Hosts:              []Host{},
-		External:           []ExternalHost{},
 		OtherMonitors:      []kuma.Monitor{},
 		Message:            message,
 	}
@@ -54,6 +54,7 @@ func Unavailable(message string) View {
 
 // Build joins declared hosts with Kuma monitor statuses. Monitor names are the
 // contract: host/<id> for a unit and host/<id>/<service> for a service light.
+// Every declared host is a unit, including unmanaged hosts.
 func Build(declared inventory.Declared, monitors []kuma.Monitor, kumaAvailable bool) View {
 	monitorIndex := make(map[string]kuma.Monitor, len(monitors))
 	for _, monitor := range monitors {
@@ -62,19 +63,8 @@ func Build(declared inventory.Declared, monitors []kuma.Monitor, kumaAvailable b
 
 	used := map[string]bool{}
 	hosts := make([]Host, 0, len(declared.Hosts))
-	external := make([]ExternalHost, 0)
 
 	for _, declaredHost := range declared.Hosts {
-		if !declaredHost.Managed {
-			external = append(external, ExternalHost{
-				ID:       declaredHost.ID,
-				Role:     declaredHost.Role,
-				Exposure: declaredHost.Exposure,
-				Services: declaredHost.Services,
-			})
-			continue
-		}
-
 		services := make([]Service, 0, len(declaredHost.Services))
 		serviceStatuses := make([]string, 0, len(declaredHost.Services))
 		for _, serviceName := range declaredHost.Services {
@@ -104,19 +94,26 @@ func Build(declared inventory.Declared, monitors []kuma.Monitor, kumaAvailable b
 			ID:       declaredHost.ID,
 			Role:     declaredHost.Role,
 			Exposure: declaredHost.Exposure,
+			Managed:  declaredHost.Managed,
+			Section:  sectionFor(declaredHost),
 			Status:   hostStatus,
 			Services: services,
 		})
 	}
 
 	sort.SliceStable(hosts, func(i, j int) bool {
-		left, right := roleRank(hosts[i].Role), roleRank(hosts[j].Role)
+		left, right := sectionRank(hosts[i].Section), sectionRank(hosts[j].Section)
 		if left != right {
 			return left < right
 		}
+		if hosts[i].Section == sectionManaged {
+			roleLeft, roleRight := roleRank(hosts[i].Role), roleRank(hosts[j].Role)
+			if roleLeft != roleRight {
+				return roleLeft < roleRight
+			}
+		}
 		return hosts[i].ID < hosts[j].ID
 	})
-	sort.SliceStable(external, func(i, j int) bool { return external[i].ID < external[j].ID })
 
 	other := make([]kuma.Monitor, 0)
 	for _, monitor := range monitors {
@@ -131,8 +128,20 @@ func Build(declared inventory.Declared, monitors []kuma.Monitor, kumaAvailable b
 		InventoryAvailable: true,
 		KumaAvailable:      kumaAvailable,
 		Hosts:              hosts,
-		External:           external,
 		OtherMonitors:      other,
+	}
+}
+
+func sectionFor(host inventory.Host) string {
+	switch {
+	case host.Role == "gateway":
+		return sectionGateway
+	case host.Role == "proxmox":
+		return sectionProxmox
+	case !host.Managed:
+		return sectionUnmanaged
+	default:
+		return sectionManaged
 	}
 }
 
@@ -164,21 +173,32 @@ func statusRank(status string) int {
 	}
 }
 
+func sectionRank(section string) int {
+	switch section {
+	case sectionGateway:
+		return 0
+	case sectionUnmanaged:
+		return 1
+	case sectionManaged:
+		return 2
+	case sectionProxmox:
+		return 3
+	default:
+		return 4
+	}
+}
+
 func roleRank(role string) int {
 	switch role {
-	case "gateway":
-		return 0
-	case "proxmox":
-		return 1
 	case "dns":
-		return 2
+		return 0
 	case "backup":
-		return 3
+		return 1
 	case "admin":
-		return 4
+		return 2
 	case "docker":
-		return 5
+		return 3
 	default:
-		return 6
+		return 4
 	}
 }

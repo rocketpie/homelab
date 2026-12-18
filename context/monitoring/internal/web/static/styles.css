@@ -33,7 +33,7 @@
 
 body {
   margin: 0;
-  padding: 0 0.75rem 2rem;
+  padding: 0.75rem 0.75rem 2rem;
   background: var(--bg);
   color: var(--text);
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -359,7 +359,7 @@ section + section {
 
 @media (min-width: 40rem) {
   body {
-    padding: 0 1.25rem 3rem;
+    padding: 1rem 1.25rem 3rem;
   }
 
   .topbar {
@@ -491,6 +491,30 @@ section + section {
   padding: 1.5rem;
   color: #8b949e;
   text-align: center;
+}
+
+.rack-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.15rem;
+  margin: 0.2rem 0;
+  border: 1px solid #30363d;
+  border-radius: 0.22rem;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 40%, rgba(0, 0, 0, 0.35)),
+    repeating-linear-gradient(90deg, #161b22 0 0.35rem, #11161d 0.35rem 0.7rem);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 0.2rem 0.4rem rgba(0, 0, 0, 0.25);
+}
+
+.rack-divider-label {
+  padding: 0 0.55rem;
+  background: #0d1117;
+  color: #8b949e;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 .rack-unit {
@@ -992,23 +1016,9 @@ section + section {
   }
 }
 
-.external-grid,
 .check-grid {
   display: grid;
   gap: 0.75rem;
-}
-
-.external-grid {
-  grid-template-columns: 1fr;
-}
-
-.external-unit {
-  display: grid;
-  gap: 0.15rem;
-  padding: 0.65rem 0.8rem;
-  border: 1px solid var(--line);
-  border-radius: 0.4rem;
-  background: var(--panel);
 }
 
 .check-group {
@@ -1111,10 +1121,6 @@ section + section {
 
   .unit-state {
     align-self: center;
-  }
-
-  .external-grid {
-    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   }
 
   .check-row {

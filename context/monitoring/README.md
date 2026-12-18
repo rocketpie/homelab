@@ -127,7 +127,7 @@ click-ops email notification UI, not through environment variables.
 | `GET /api/session` | session | Current user, or `401`. |
 | `POST /api/auth/logout`, `POST /logout` | session | Revoke the session. |
 | `GET /` | session | Rack with blinkenlights. |
-| `GET /api/rack` | session | Rack units, services, Kuma monitor status, external hosts, other checks. |
+| `GET /api/rack` | session | Rack units, services, Kuma monitor status, and other checks. |
 | `GET /api/state` | session | Raw JSON contracts; debugging only. |
 | `GET /settings` | session page | Sign out; admin sections for Kuma API status, allowlist, open logins, registration requests, sessions. |
 | `GET /admin` | redirect | Redirects to `/settings`. |
@@ -143,10 +143,13 @@ headers. Sign-in requests are rate limited per address and client.
 
 ## Rack and monitor naming
 
-The rack is built only from the declared inventory. Each managed host is a unit;
-its declared services become service lights. The inventory has no rack position
-yet, so units are ordered by role (gateway, proxmox, dns, backup, admin, docker,
-server) and then by id.
+The rack is built only from the declared inventory. Every declared host is a
+unit, including unmanaged hosts; each host's declared services become service
+lights. Units are grouped into sections: gateways at the top, then unmanaged
+hosts, then managed hosts, and proxmox hosts at the bottom. Labeled blanking
+panels separate the sections. Within the managed section units are ordered by
+role (dns, backup, admin, docker, server) and then by id; the other sections are
+ordered by id.
 
 Each unit renders a role-specific server front: gateways are 1U routers with a
 small display and network ports, dns appliances are 1U port/grill units, admin

@@ -945,6 +945,7 @@ func TestRackJoinsDeclaredInventoryAndKuma(t *testing.T) {
 	env.kuma = fakeKuma{monitors: []kuma.Monitor{
 		{Name: "host/gateway1", Status: "up"},
 		{Name: "host/gateway1/caddy", Status: "down"},
+		{Name: "host/james/grafana", Status: "up"},
 		{Name: "backup/run/restic1", Status: "pending"},
 	}}
 	env.restart(t)
@@ -959,15 +960,14 @@ func TestRackJoinsDeclaredInventoryAndKuma(t *testing.T) {
 		KumaAvailable      bool `json:"kumaAvailable"`
 		Hosts              []struct {
 			ID       string `json:"id"`
+			Managed  bool   `json:"managed"`
+			Section  string `json:"section"`
 			Status   string `json:"status"`
 			Services []struct {
 				Name   string `json:"name"`
 				Status string `json:"status"`
 			} `json:"services"`
 		} `json:"hosts"`
-		External []struct {
-			ID string `json:"id"`
-		} `json:"external"`
 		OtherMonitors []struct {
 			Name   string `json:"name"`
 			Status string `json:"status"`
@@ -978,20 +978,27 @@ func TestRackJoinsDeclaredInventoryAndKuma(t *testing.T) {
 	if !view.InventoryAvailable || !view.KumaAvailable {
 		t.Fatalf("unexpected availability: %+v", view)
 	}
-	if len(view.Hosts) != 1 || view.Hosts[0].ID != "gateway1" || view.Hosts[0].Status != "up" {
-		t.Fatalf("unexpected host: %+v", view.Hosts)
+	if len(view.Hosts) != 2 {
+		t.Fatalf("unexpected hosts: %+v", view.Hosts)
 	}
-	if len(view.Hosts[0].Services) != 2 {
-		t.Fatalf("unexpected services: %+v", view.Hosts[0].Services)
+	gateway, unmanaged := view.Hosts[0], view.Hosts[1]
+	if gateway.ID != "gateway1" || gateway.Status != "up" || gateway.Section != "gateway" || !gateway.Managed {
+		t.Fatalf("unexpected gateway host: %+v", gateway)
 	}
-	if view.Hosts[0].Services[0].Name != "caddy" || view.Hosts[0].Services[0].Status != "down" {
-		t.Fatalf("caddy light: %+v", view.Hosts[0].Services[0])
+	if len(gateway.Services) != 2 {
+		t.Fatalf("unexpected services: %+v", gateway.Services)
 	}
-	if view.Hosts[0].Services[1].Status != "unknown" {
-		t.Fatalf("missing monitor should be unknown: %+v", view.Hosts[0].Services[1])
+	if gateway.Services[0].Name != "caddy" || gateway.Services[0].Status != "down" {
+		t.Fatalf("caddy light: %+v", gateway.Services[0])
 	}
-	if len(view.External) != 1 || view.External[0].ID != "james" {
-		t.Fatalf("external host: %+v", view.External)
+	if gateway.Services[1].Status != "unknown" {
+		t.Fatalf("missing monitor should be unknown: %+v", gateway.Services[1])
+	}
+	if unmanaged.ID != "james" || unmanaged.Status != "up" || unmanaged.Section != "unmanaged" || unmanaged.Managed {
+		t.Fatalf("unexpected unmanaged host: %+v", unmanaged)
+	}
+	if len(unmanaged.Services) != 1 || unmanaged.Services[0].Name != "grafana" || unmanaged.Services[0].Status != "up" {
+		t.Fatalf("unmanaged service light: %+v", unmanaged.Services)
 	}
 	if len(view.OtherMonitors) != 1 || view.OtherMonitors[0].Name != "backup/run/restic1" {
 		t.Fatalf("other monitors: %+v", view.OtherMonitors)
