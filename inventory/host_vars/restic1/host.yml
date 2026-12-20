@@ -43,6 +43,7 @@ add_restic_retention_repositories:
   - user: "lc3win"
     repository: "d"
     enabled: true
+    stale_warning_after: "7d"
     forget_args:
       - "--keep-within"
       - "7d"
@@ -54,6 +55,7 @@ add_restic_retention_repositories:
   - user: "lc3win"
     repository: "documents"
     enabled: true
+    stale_warning_after: "7d"
     forget_args:
       - "--keep-within"
       - "30d"
@@ -61,6 +63,7 @@ add_restic_retention_repositories:
   - user: "lc3win"
     repository: "scans"
     enabled: true
+    stale_warning_after: "7d"
     forget_args:
       - "--keep-within"
       - "14d"
@@ -68,6 +71,7 @@ add_restic_retention_repositories:
   - user: "dockerhost2"
     repository: "paperless"
     enabled: true
+    stale_warning_after: "2d"
     forget_args:
       - "--keep-within"
       - "7d"
@@ -79,6 +83,7 @@ add_restic_retention_repositories:
   - user: "dockerhost2"
     repository: "immich"
     enabled: true
+    stale_warning_after: "2d"
     forget_args:
       - "--keep-within"
       - "7d"
@@ -90,6 +95,7 @@ add_restic_retention_repositories:
   - user: "james"
     repository: "influxdb"
     enabled: true
+    stale_warning_after: "2d"
     forget_args:
       - "--keep-within"
       - "7d"
@@ -99,6 +105,7 @@ add_restic_retention_repositories:
   - user: "gateway1"
     repository: "monitoring"
     enabled: true
+    stale_warning_after: "2d"
     forget_args:
       - "--keep-within"
       - "7d"

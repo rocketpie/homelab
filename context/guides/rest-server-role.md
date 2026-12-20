@@ -3,6 +3,8 @@
 The `add_restic_server` role builds and installs `rest-server` from the upstream
 Git repository on the target host and manages it as a systemd service.
 
+For client usage after the server is up, see `context/guides/use-restic-server.md`.
+
 ## Assumptions
 
 - target host is Linux `amd64`
@@ -50,22 +52,116 @@ The host vault must list every user that should remain in the htpasswd file.
 The role is declarative, so a user missing from the vault is removed and an
 existing password is replaced by the vault value.
 
+## Backup age monitoring
+
+`add_restic_server` server also owns observed backup freshness for every enabled repository. The
+design is pull-based and uses read-only HTTP status endpoints instead of Kuma
+push tokens, access keys, or a gateway-side token map.
+
+### Configuration
+
+Repository metadata stays in `add_restic_retention_repositories`. Each enabled
+repository carries its own acceptable backup age next to its retention policy:
+
+```yaml
+add_restic_retention_repositories:
+  - user: "dockerhost"
+    repository: "immich"
+    enabled: true
+    stale_warning_after: "2d"
+    forget_args:
+      - "--keep-within"
+      - "7d"
+      - "--keep-weekly"
+      - "4"
+      - "--keep-monthly"
+      - "6"
+      - "--prune"
+```
+
+`stale_warning_after` accepts a positive integer duration with an `h` or `d`
+suffix, for example `36h`, `2d`, or `7d`. Only `enabled` repositories are
+checked.
+
+### Checker and data contract
+
+A Go status service runs a check loop on a configurable interval. 
+It runs `restic snapshots --json` against each enabled repository. 
+It records the latest snapshot time, age, count, and size, plus the overall check
+time and per-repo check status. results are kept in memory and served via http.
+
+`GET /backups.json` serves the read-only observed status for `rackview`:
+
+```json
+{
+  "schemaVersion": 1,
+  "checkedAt": "...",
+  "repos": [
+    {
+      "repo": "dockerhost/immich",
+      "lastSnapshot": "...",
+      "ageSeconds": 5400,
+      "snapshotCount": 42,
+      "sizeBytes": 123456789,
+      "staleWarningAfterSeconds": 172800,
+      "checkStatus": "ok"
+    }
+  ]
+}
+```
+
+The document contains no secrets, vault values, credential-bearing repository
+URLs, or host paths.
+
+The checker also treats a missing or stale `checkedAt` as a failure, with a
+default freshness window of 6h.
+
+### Read-only HTTP listener
+
+The status service binds only to its VPN address on a configurable port.
+It needs no authentication because it exposes only non-secret status data, 
+and it is not reachable from the public internet.
+
+Endpoints:
+
+| Endpoint | Response |
+| --- | --- |
+| `GET /backup/run` | `200` if the checker recently completed and all `snapshots --json` checks succeeded; `503` if the checker is stale or a repo check failed. |
+| `GET /backup/fresh` | `200` if every enabled repo's latest snapshot is at most its `stale_warning_after`; `503` if any repo is stale, missing, or errored. |
+| `GET /backups.json` | `200` with the observed `backups.json` contract. |
+
+The `/backup/run` and `/backup/fresh` failure responses use a short
+human-readable text body naming the affected repo, its age, and its threshold,
+for example:
+
+```text
+stale repositories:
+dockerhost2/immich: 41h (max 2d)
+```
+
+### Kuma and rackview integration
+
+Kuma on the gateway polls two HTTP monitors, with no push tokens or per-repo
+monitors:
+
+| Monitor | URL |
+| --- | --- |
+| `backup/run` | `http://backup.vpn.lan:<port>/backup/run` |
+| `backup/fresh` | `http://backup.vpn.lan:<port>/backup/fresh` |
+
+For both monitors:
+
+- enable **Save HTTP error response for notifications**
+- include `{{ heartbeatJSON.response }}` in the notification template so the
+  failed repo details from the `503` body appear in the alert.
+
 ## Testing
 
 Use `playbooks/test-restic-server.yml` for the first non-destructive validation
 pass.
 
-For client usage after the server is up, see `context/guides/use-restic-server.md`.
-
-The `test_restic_server` role currently checks:
-
+The `test_restic_server` role checks:
 - the `rest-server` systemd unit is active
 - the configured TCP port is listening
 - unauthenticated HTTP access returns `401`
 - authenticated HTTP access is no longer `401`
-
-The authenticated probe targets a user-scoped path such as `/<username>/`.
-That path works for the auth-only validation we want here, and avoids relying
-on `add_restic_server` role defaults being in scope during a standalone
-`test_restic_server` run. An authenticated request to `/` can still return
-`401` when private repositories are enabled.
