@@ -6,7 +6,7 @@
   vars:
     add_vserver_record_deployment_roles: >-
       {{
-        ['add_autoupdate', 'add_docker', 'add_firewall', 'add_caddy']
+        ['add_autoupdate', 'add_host_monitoring', 'add_docker', 'add_firewall', 'add_caddy']
         + (
             ['add_website']
             if inventory_hostname in groups['website'] | default([])
@@ -64,6 +64,7 @@
       when: inventory_hostname in groups['monitoring'] | default([])
     - role: add_vpn_client
       when: inventory_hostname in groups['monitoring'] | default([])
+    - role: add_host_monitoring
 
   post_tasks:
     - name: Record successful deployment history for the public gateway

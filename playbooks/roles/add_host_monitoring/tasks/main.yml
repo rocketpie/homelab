@@ -1,0 +1,125 @@
+---
+- name: Validate host monitoring host platform
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['system'] == 'Linux'
+      - ansible_facts['architecture'] in ['x86_64', 'amd64']
+    fail_msg: "add_host_monitoring currently supports Linux amd64 hosts only."
+
+- name: Validate host monitoring inputs
+  ansible.builtin.assert:
+    that:
+      - add_host_monitoring_service_user | string | trim | length > 0
+      - add_host_monitoring_service_group | string | trim | length > 0
+      - add_host_monitoring_listen_host | string | trim | length > 0
+      - add_host_monitoring_listen_port | int > 1023
+      - add_host_monitoring_listen_port | int < 65536
+      - add_host_monitoring_check_interval | string | trim | length > 0
+      - add_host_monitoring_check_max_age | string | trim | length > 0
+      - add_host_monitoring_command_timeout | string | trim | length > 0
+      - add_host_monitoring_run_grace | string | trim | length > 0
+      - add_host_monitoring_overdue_grace | string | trim | length > 0
+      - add_host_monitoring_package_list_timer | string | trim | length > 0
+      - add_host_monitoring_package_list_service | string | trim | length > 0
+      - add_host_monitoring_upgrade_timer | string | trim | length > 0
+      - add_host_monitoring_upgrade_service | string | trim | length > 0
+    fail_msg: >-
+      add_host_monitoring requires a service user and group, a listen address
+      with a non-privileged port, schedules, and valid APT timer/service names.
+
+- name: Ensure host monitoring service group exists
+  ansible.builtin.group:
+    name: "{{ add_host_monitoring_service_group }}"
+    system: true
+
+- name: Ensure host monitoring service user exists
+  ansible.builtin.user:
+    name: "{{ add_host_monitoring_service_user }}"
+    group: "{{ add_host_monitoring_service_group }}"
+    groups: "{{ add_host_monitoring_supplementary_groups }}"
+    append: true
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: Ensure host monitoring config directory exists
+  ansible.builtin.file:
+    path: "{{ add_host_monitoring_config_dir }}"
+    state: directory
+    owner: root
+    group: "{{ add_host_monitoring_service_group }}"
+    mode: "0750"
+
+- name: Ensure local host monitoring build directory exists
+  ansible.builtin.file:
+    path: "{{ add_host_monitoring_local_binary | dirname }}"
+    state: directory
+    mode: "0755"
+  delegate_to: localhost
+  become: false
+
+- name: Build host monitoring binary on the controller
+  ansible.builtin.command:
+    argv:
+      - go
+      - build
+      - -trimpath
+      - -ldflags=-s -w
+      - -o
+      - "{{ add_host_monitoring_local_binary }}"
+      - .
+    chdir: "{{ add_host_monitoring_source_dir }}"
+  environment:
+    CGO_ENABLED: "0"
+    GOOS: linux
+    GOARCH: amd64
+  delegate_to: localhost
+  become: false
+  changed_when: false
+
+- name: Install host monitoring binary
+  ansible.builtin.copy:
+    src: "{{ add_host_monitoring_local_binary }}"
+    dest: "{{ add_host_monitoring_binary_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart host monitoring
+
+- name: Render host monitoring config
+  ansible.builtin.template:
+    src: config.json.j2
+    dest: "{{ add_host_monitoring_config_path }}"
+    owner: root
+    group: "{{ add_host_monitoring_service_group }}"
+    mode: "0640"
+  notify: Restart host monitoring
+
+- name: Validate rendered host monitoring config
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -m
+      - json.tool
+      - "{{ add_host_monitoring_config_path }}"
+  changed_when: false
+
+- name: Install host monitoring systemd unit
+  ansible.builtin.template:
+    src: host-monitoring.service.j2
+    dest: "{{ add_host_monitoring_service_unit_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd for host monitoring
+    - Restart host monitoring
+
+- name: Flush handlers before enabling host monitoring
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start host monitoring
+  ansible.builtin.service:
+    name: "{{ add_host_monitoring_service_name }}"
+    enabled: true
+    state: started

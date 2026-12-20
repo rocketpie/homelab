@@ -1,0 +1,26 @@
+[Unit]
+Description=Serve host automatic update and reboot required status
+After=network-online.target wg-quick@{{ add_host_monitoring_vpn_interface }}.service
+Wants=network-online.target wg-quick@{{ add_host_monitoring_vpn_interface }}.service
+
+[Service]
+Type=simple
+User={{ add_host_monitoring_service_user }}
+Group={{ add_host_monitoring_service_group }}
+SupplementaryGroups={{ add_host_monitoring_supplementary_groups | join(' ') }}
+ExecStart={{ add_host_monitoring_binary_path }} --config {{ add_host_monitoring_config_path }}
+Restart=on-failure
+RestartSec=5
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true

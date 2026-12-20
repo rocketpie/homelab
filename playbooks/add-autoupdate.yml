@@ -13,9 +13,11 @@
         record_deployment_playbook: add-autoupdate.yml
         record_deployment_roles:
           - add_autoupdate
+          - add_host_monitoring
 
   roles:
     - role: add_autoupdate
+    - role: add_host_monitoring
 
   post_tasks:
     - name: Record successful deployment history for automatic updates
@@ -26,3 +28,4 @@
         record_deployment_playbook: add-autoupdate.yml
         record_deployment_roles:
           - add_autoupdate
+          - add_host_monitoring

@@ -1,0 +1,13 @@
+---
+- name: Reload systemd for host monitoring
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  tags:
+    - host_monitoring
+
+- name: Restart host monitoring
+  ansible.builtin.service:
+    name: "{{ add_host_monitoring_service_name }}"
+    state: restarted
+  tags:
+    - host_monitoring

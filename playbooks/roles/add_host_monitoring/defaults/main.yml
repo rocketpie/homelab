@@ -1,0 +1,41 @@
+---
+add_host_monitoring_service_user: host-monitoring
+add_host_monitoring_service_group: "{{ add_host_monitoring_service_user }}"
+add_host_monitoring_supplementary_groups:
+  - adm
+
+add_host_monitoring_binary_path: /usr/local/bin/host-monitoring
+add_host_monitoring_config_dir: /etc/host-monitoring
+add_host_monitoring_config_path: "{{ add_host_monitoring_config_dir }}/config.json"
+
+add_host_monitoring_listen_host: >-
+  {{ (network | default({}))['vpn.lan'] | default('127.0.0.1') }}
+add_host_monitoring_listen_port: 5747
+add_host_monitoring_listen_address: >-
+  {{ add_host_monitoring_listen_host }}:{{ add_host_monitoring_listen_port }}
+
+add_host_monitoring_check_interval: "15m"
+add_host_monitoring_check_max_age: "1h"
+add_host_monitoring_command_timeout: "15s"
+add_host_monitoring_run_grace: "1h"
+add_host_monitoring_overdue_grace: "2h"
+add_host_monitoring_systemctl_binary: /usr/bin/systemctl
+add_host_monitoring_update_log_path: /var/log/unattended-upgrades/unattended-upgrades.log
+add_host_monitoring_reboot_required_file: /run/reboot-required
+
+add_host_monitoring_package_list_timer: apt-daily.timer
+add_host_monitoring_package_list_service: apt-daily.service
+add_host_monitoring_upgrade_timer: apt-daily-upgrade.timer
+add_host_monitoring_upgrade_service: apt-daily-upgrade.service
+
+add_host_monitoring_repo_root: "{{ playbook_dir | dirname }}"
+add_host_monitoring_source_dir: >-
+  {{ add_host_monitoring_repo_root }}/context/host-monitoring
+add_host_monitoring_local_binary: >-
+  {{ add_host_monitoring_source_dir }}/.build/host-monitoring
+
+add_host_monitoring_service_name: host-monitoring.service
+add_host_monitoring_service_unit_path: >-
+  /etc/systemd/system/{{ add_host_monitoring_service_name }}
+add_host_monitoring_vpn_interface: >-
+  {{ add_vpn_client_interface_name | default('co3d') }}

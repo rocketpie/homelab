@@ -1,0 +1,23 @@
+{
+  "listenAddress": {{ add_host_monitoring_listen_address | to_json }},
+  "checkInterval": {{ add_host_monitoring_check_interval | to_json }},
+  "checkMaxAge": {{ add_host_monitoring_check_max_age | to_json }},
+  "commandTimeout": {{ add_host_monitoring_command_timeout | to_json }},
+  "runGrace": {{ add_host_monitoring_run_grace | to_json }},
+  "overdueGrace": {{ add_host_monitoring_overdue_grace | to_json }},
+  "systemctlBinary": {{ add_host_monitoring_systemctl_binary | to_json }},
+  "updateLogPath": {{ add_host_monitoring_update_log_path | to_json }},
+  "rebootRequiredFile": {{ add_host_monitoring_reboot_required_file | to_json }},
+  "timers": [
+    {
+      "name": "package list refresh",
+      "timer": {{ add_host_monitoring_package_list_timer | to_json }},
+      "service": {{ add_host_monitoring_package_list_service | to_json }}
+    },
+    {
+      "name": "unattended upgrades",
+      "timer": {{ add_host_monitoring_upgrade_timer | to_json }},
+      "service": {{ add_host_monitoring_upgrade_service | to_json }}
+    }
+  ]
+}
