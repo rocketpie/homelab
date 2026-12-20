@@ -35,6 +35,8 @@ When adding durable project knowledge, prefer placing it in `context/` rather th
 - Use `context/` for project guidance and LLM context before making assumptions.
 - Never use absolute paths anywhere. Paths should always be relative to the repository root, or relative to the file they appear in.
 - The Ansible toolchain lives in a reproducibile dev container. Do not install ansible, python or related tooling on the host if it's missing.
+- Enabling backups is a manual ops step, after installing, resetting, or recovering a host.
+  Leave backup timers disabled by default, and enable them manually on the host only after the host's function has been verified.
 - Follow existing Ansible and PowerShell patterns already used in the repo.
 - Use the repository naming convention:
   playbooks use PowerShell-style verb-noun names in kebab-case, roles use verb_noun snake_case, and role-local variables should be prefixed with the full role name.

@@ -59,7 +59,7 @@ add_restic_client_repositories:
     backup_pre_command: "/usr/local/sbin/monitoring-snapshot"
     backup_timer_on_calendar: "*-*-* 03:30:00"
     backup_timer_randomized_delay_sec: "15m"
-    backup_schedule_enabled: true
+    backup_schedule_enabled: false
 
 add_restic_client_host_extra_scripts:
   - name: "monitoring-restore"
