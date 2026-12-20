@@ -1,7 +1,10 @@
 package state
 
 import (
+	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,6 +67,42 @@ func TestDeclaredInventoryVersionIsLoaded(t *testing.T) {
 	}
 	if len(result.Errors) != 0 {
 		t.Fatalf("unexpected errors: %+v", result.Errors)
+	}
+}
+
+func TestRemoteBackupsDocumentIsFetchedWithoutLocalFile(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/backups.json" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"schemaVersion":1,"checkedAt":"2026-01-01T00:00:00Z","repos":[{"repo":"dockerhost2/immich"}]}`))
+	}))
+	defer server.Close()
+
+	result := ReadWithBackupsURL(context.Background(), t.TempDir(), server.URL+"/backups.json", server.Client(), time.Now())
+	if _, ok := result.Documents["backups"]; !ok {
+		t.Fatalf("remote backups document not loaded: %+v", result.Errors)
+	}
+	if len(result.Errors) != 0 {
+		t.Fatalf("unexpected errors: %+v", result.Errors)
+	}
+}
+
+func TestRemoteBackupsFailureIsReportedWithoutLeakingURL(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	address := server.URL + "/secret/internal/path"
+	server.Close()
+
+	result := ReadWithBackupsURL(context.Background(), t.TempDir(), address, server.Client(), time.Now())
+	if _, ok := result.Documents["backups"]; ok {
+		t.Fatal("unavailable remote document was accepted")
+	}
+	if len(result.Errors) != 1 || result.Errors[0].File != "backups.json" {
+		t.Fatalf("unexpected errors: %+v", result.Errors)
+	}
+	if strings.Contains(result.Errors[0].Error, server.URL) || strings.Contains(result.Errors[0].Error, "secret") {
+		t.Fatalf("error leaked the remote URL: %+v", result.Errors[0])
 	}
 }
 

@@ -68,6 +68,8 @@ func TestInvalidSettingsFailAtStartup(t *testing.T) {
 		{"MONITORING_SESSION_DAYS": "0"},
 		{"MONITORING_KUMA_URL": "not a URL"},
 		{"MONITORING_KUMA_URL": "ftp://kuma.example"},
+		{"MONITORING_BACKUPS_URL": "not a URL"},
+		{"MONITORING_BACKUPS_URL": "ftp://backup.example"},
 	}
 
 	for _, values := range cases {

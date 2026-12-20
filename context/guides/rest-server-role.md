@@ -54,9 +54,9 @@ existing password is replaced by the vault value.
 
 ## Backup age monitoring
 
-`add_restic_server` server also owns observed backup freshness for every enabled repository. The
-design is pull-based and uses read-only HTTP status endpoints instead of Kuma
-push tokens, access keys, or a gateway-side token map.
+The `add_restic_monitoring` role owns observed backup freshness for every
+enabled repository. The design is pull-based and uses read-only HTTP status
+endpoints instead of Kuma push tokens, access keys, or a gateway-side token map.
 
 ### Configuration
 
@@ -118,8 +118,8 @@ default freshness window of 6h.
 
 ### Read-only HTTP listener
 
-The status service binds only to its VPN address on a configurable port.
-It needs no authentication because it exposes only non-secret status data, 
+The `restic-monitoring` service binds only to its VPN address on port `5747`.
+It needs no authentication because it exposes only non-secret status data,
 and it is not reachable from the public internet.
 
 Endpoints:
@@ -128,7 +128,7 @@ Endpoints:
 | --- | --- |
 | `GET /backup/run` | `200` if the checker recently completed and all `snapshots --json` checks succeeded; `503` if the checker is stale or a repo check failed. |
 | `GET /backup/fresh` | `200` if every enabled repo's latest snapshot is at most its `stale_warning_after`; `503` if any repo is stale, missing, or errored. |
-| `GET /backups.json` | `200` with the observed `backups.json` contract. |
+| `GET /backups.json` | `200` with the observed `backups.json` contract; `rackview` fetches this via `MONITORING_BACKUPS_URL`. |
 
 The `/backup/run` and `/backup/fresh` failure responses use a short
 human-readable text body naming the affected repo, its age, and its threshold,
@@ -146,8 +146,8 @@ monitors:
 
 | Monitor | URL |
 | --- | --- |
-| `backup/run` | `http://backup.vpn.lan:<port>/backup/run` |
-| `backup/fresh` | `http://backup.vpn.lan:<port>/backup/fresh` |
+| `backup/run` | `http://backup.vpn.lan:5747/backup/run` |
+| `backup/fresh` | `http://backup.vpn.lan:5747/backup/fresh` |
 
 For both monitors:
 

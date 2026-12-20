@@ -267,11 +267,11 @@ func (a *App) health(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
-	a.jsonResponse(w, http.StatusOK, state.Read(a.cfg.SnapshotDir, time.Now()))
+	a.jsonResponse(w, http.StatusOK, a.readState(r.Context(), time.Now()))
 }
 
 func (a *App) apiRack(w http.ResponseWriter, r *http.Request) {
-	current := state.Read(a.cfg.SnapshotDir, time.Now())
+	current := a.readState(r.Context(), time.Now())
 	declared, err := inventory.Parse(current.Documents["inventoryDeclared"])
 	if err != nil {
 		a.jsonResponse(w, http.StatusOK, rack.Unavailable(
@@ -302,6 +302,10 @@ func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
 //
 // Response helpers
 //
+
+func (a *App) readState(ctx context.Context, now time.Time) state.State {
+	return state.ReadWithBackupsURL(ctx, a.cfg.SnapshotDir, a.cfg.BackupsURL, nil, now)
+}
 
 func (a *App) jsonResponse(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

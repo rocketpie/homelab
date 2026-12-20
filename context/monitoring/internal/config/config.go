@@ -25,6 +25,7 @@ type Config struct {
 	DataDir     string
 	DBPath      string
 	SnapshotDir string
+	BackupsURL  string
 
 	KumaURL      string
 	KumaAPIKey   string
@@ -85,6 +86,17 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("MONITORING_KUMA_URL must use http or https")
 	}
 
+	backupsURL := strings.TrimSpace(getenv("MONITORING_BACKUPS_URL"))
+	if backupsURL != "" {
+		parsedBackupsURL, err := url.Parse(backupsURL)
+		if err != nil || parsedBackupsURL.Scheme == "" || parsedBackupsURL.Host == "" {
+			return Config{}, fmt.Errorf("MONITORING_BACKUPS_URL must be an absolute URL")
+		}
+		if parsedBackupsURL.Scheme != "http" && parsedBackupsURL.Scheme != "https" {
+			return Config{}, fmt.Errorf("MONITORING_BACKUPS_URL must use http or https")
+		}
+	}
+
 	sessionDays, err := positiveInt(getenv("MONITORING_SESSION_DAYS"), 30)
 	if err != nil {
 		return Config{}, fmt.Errorf("MONITORING_SESSION_DAYS must be a positive integer")
@@ -106,6 +118,7 @@ func Load(getenv func(string) string) (Config, error) {
 		DataDir:      dataDir,
 		DBPath:       valueOr(getenv, "MONITORING_DB_PATH", dataDir+"/app.db"),
 		SnapshotDir:  valueOr(getenv, "MONITORING_SNAPSHOT_DIR", dataDir+"/snapshots"),
+		BackupsURL:   backupsURL,
 		KumaURL:      strings.TrimRight(kumaURL, "/"),
 		KumaAPIKey:   getenv("MONITORING_KUMA_API_KEY"),
 		KumaUsername: valueOr(getenv, "MONITORING_KUMA_USERNAME", "api"),

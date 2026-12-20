@@ -1,0 +1,62 @@
+---
+add_restic_monitoring_service_user: >-
+  {{
+    add_restic_retention_service_user
+    | default(add_restic_server_service_user | default('archivar'))
+  }}
+add_restic_monitoring_service_group: >-
+  {{
+    add_restic_retention_service_group
+    | default(add_restic_monitoring_service_user)
+  }}
+
+add_restic_monitoring_binary_path: /usr/local/bin/restic-monitoring
+add_restic_monitoring_restic_binary_path: /usr/bin/restic
+add_restic_monitoring_config_dir: /etc/restic-monitoring
+add_restic_monitoring_config_path: "{{ add_restic_monitoring_config_dir }}/config.json"
+
+add_restic_monitoring_listen_host: >-
+  {{ (network | default({}))['vpn.lan'] | default('127.0.0.1') }}
+add_restic_monitoring_listen_port: 5747
+add_restic_monitoring_listen_address: >-
+  {{ add_restic_monitoring_listen_host }}:{{ add_restic_monitoring_listen_port }}
+
+add_restic_monitoring_check_interval: "15m"
+add_restic_monitoring_check_max_age: "6h"
+add_restic_monitoring_command_timeout: "2m"
+
+add_restic_monitoring_repositories: >-
+  {{ add_restic_retention_repositories | default([]) }}
+add_restic_monitoring_repository_passwords: >-
+  {{ add_restic_retention_repository_passwords | default({}) }}
+add_restic_monitoring_root_dir: >-
+  {{
+    add_restic_retention_root_dir
+    | default(add_restic_server_data_dir | default('/media/backups/restic'))
+  }}
+add_restic_monitoring_env_dir: >-
+  {{ add_restic_retention_env_dir | default('/etc/restic-retention/repos.d') }}
+
+add_restic_monitoring_repo_root: "{{ playbook_dir | dirname }}"
+add_restic_monitoring_source_dir: >-
+  {{ add_restic_monitoring_repo_root }}/context/restic-monitoring
+add_restic_monitoring_local_binary: >-
+  {{ add_restic_monitoring_source_dir }}/.build/restic-monitoring
+
+add_restic_monitoring_service_name: restic-monitoring.service
+add_restic_monitoring_service_unit_path: >-
+  /etc/systemd/system/{{ add_restic_monitoring_service_name }}
+add_restic_monitoring_vpn_interface: >-
+  {{ add_vpn_client_interface_name | default('co3d') }}
+
+add_restic_monitoring_admin_scripts_service_groups:
+  - key: "restic-monitoring"
+    label: "restic monitoring"
+    status_units:
+      - "{{ add_restic_monitoring_service_name }}"
+    start_enable_units:
+      - "{{ add_restic_monitoring_service_name }}"
+    start_start_units: []
+    stop_disable_units: []
+    stop_stop_units:
+      - "{{ add_restic_monitoring_service_name }}"

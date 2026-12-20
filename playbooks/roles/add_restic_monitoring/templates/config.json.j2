@@ -1,0 +1,17 @@
+{
+  "listenAddress": {{ add_restic_monitoring_listen_address | to_json }},
+  "checkInterval": {{ add_restic_monitoring_check_interval | to_json }},
+  "checkMaxAge": {{ add_restic_monitoring_check_max_age | to_json }},
+  "commandTimeout": {{ add_restic_monitoring_command_timeout | to_json }},
+  "resticBinary": {{ add_restic_monitoring_restic_binary_path | to_json }},
+  "repositories": [
+{% for repository in add_restic_monitoring_runnable_repositories %}
+    {
+      "repo": {{ repository.key | to_json }},
+      "localPath": {{ repository.local_path | to_json }},
+      "passwordEnvFile": {{ repository.env_file | to_json }},
+      "staleWarningAfter": {{ repository.stale_warning_after | to_json }}
+    }{% if not loop.last %},{% endif %}
+{% endfor %}
+  ]
+}

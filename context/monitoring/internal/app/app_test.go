@@ -879,6 +879,52 @@ func TestStateIncludesPublishedContracts(t *testing.T) {
 	}
 }
 
+func TestStateFetchesRemoteBackupsContract(t *testing.T) {
+	env := newTestEnv(t)
+	env.createUser(t, "admin@example.com", true)
+	cookie := env.login(t, "admin@example.com")
+
+	document := `{"schemaVersion":1,"checkedAt":"2026-01-01T00:00:00Z","repos":[{"repo":"dockerhost2/immich"}]}`
+	backupServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/backups.json" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(document))
+	}))
+	defer backupServer.Close()
+
+	env.cfg.BackupsURL = backupServer.URL + "/backups.json"
+	env.restart(t)
+
+	response := env.do(t, "GET", "/api/state", nil, cookie, nil)
+	if response.status != http.StatusOK {
+		t.Fatalf("state status %d", response.status)
+	}
+	var result state.State
+	response.json(t, &result)
+	if _, ok := result.Documents["backups"]; !ok {
+		t.Fatalf("remote backups document missing: %+v", result)
+	}
+	if len(result.Errors) != 0 {
+		t.Fatalf("unexpected state errors: %+v", result.Errors)
+	}
+
+	backupServer.Close()
+	response = env.do(t, "GET", "/api/state", nil, cookie, nil)
+	if response.status != http.StatusOK {
+		t.Fatalf("state status after failure %d", response.status)
+	}
+	result = state.State{}
+	response.json(t, &result)
+	if _, ok := result.Documents["backups"]; ok {
+		t.Fatal("unavailable remote document should not be present")
+	}
+	if len(result.Errors) != 1 || result.Errors[0].File != "backups.json" {
+		t.Fatalf("unexpected state errors after failure: %+v", result.Errors)
+	}
+}
+
 func TestSignInRateLimit(t *testing.T) {
 	env := newTestEnv(t, "admin@example.com")
 

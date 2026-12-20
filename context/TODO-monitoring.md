@@ -161,7 +161,7 @@ Use `/metrics` for the future UI, not the public status-page JSON, unless the UI
 | DNS canary | Kuma or script | 3 failures / 5 min, through FritzBox and each Unbound |
 | TLS expiry | Kuma HTTPS check or collector | 21 days warning, 7 days critical |
 | Host heartbeat | Host collector | missing > 10 min |
-| Backup snapshot age | `restic1` | 26h warning, 36h critical |
+| Backup snapshot age | `restic1` | per-repo `stale_warning_after` |
 | Backup check missing | `restic1` | no check > 6h |
 | Retention run missing | `restic1` | > 26h |
 | Rclone sync missing | `restic1` | > 2x configured interval |
@@ -189,8 +189,8 @@ host/<host>
 host/<host>/<service>
 dns/<resolver>
 tls/<host>/<name>
-backup/run/<repo>
-backup/fresh/<repo>
+backup/run
+backup/fresh
 backup/retention
 backup/rclone
 inventory/export
@@ -504,12 +504,12 @@ advisory page.
 
 ### Phase 4 - Backup freshness
 
-- [ ] On `restic1`, run `restic snapshots --json` for every configured repo on a timer.
-- [ ] Push `backup/run/<repo>` on every check and `backup/fresh/<repo>` based on the age threshold.
-- [ ] Publish `backups.json` with age, count, size, and check status.
-- [ ] Add the two-rule alert policy: stale snapshot and missing check.
+- [x] On `restic1`, run `restic snapshots --json` for every configured repo on a schedule inside the Go status service.
+- [x] Expose `backup/run` and `backup/fresh` over read-only HTTP; monitor URLs are documented in [`context/guides/rest-server-role.md`](guides/rest-server-role.md).
+- [x] Publish `backups.json` with age, count, size, and check status over HTTP for `rackview`.
+- [x] Add the two-rule alert policy: stale snapshot and missing check.
 - [ ] Verify that the rclone off-site-copy is recent
-- [ ] Verify that no repository password leaves `restic1`.
+- [x] Verify that no repository password leaves `restic1`.
 
 ### Phase 5 - Inventory
 

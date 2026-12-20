@@ -1,0 +1,255 @@
+---
+- name: Validate restic monitoring host platform
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['system'] == 'Linux'
+      - ansible_facts['architecture'] in ['x86_64', 'amd64']
+    fail_msg: "add_restic_monitoring currently supports Linux amd64 hosts only."
+
+- name: Validate restic monitoring inputs
+  ansible.builtin.assert:
+    that:
+      - add_restic_monitoring_service_user | string | trim | length > 0
+      - add_restic_monitoring_service_group | string | trim | length > 0
+      - add_restic_monitoring_listen_address | string | trim | length > 0
+      - add_restic_monitoring_listen_port | int > 1023
+      - add_restic_monitoring_listen_port | int < 65536
+      - add_restic_monitoring_check_interval | string | trim | length > 0
+      - add_restic_monitoring_check_max_age | string | trim | length > 0
+      - add_restic_monitoring_command_timeout | string | trim | length > 0
+      - add_restic_monitoring_repositories | length > 0
+    fail_msg: >-
+      add_restic_monitoring requires a Linux amd64 host, a service user and
+      group, a listener address, and at least one configured repository.
+
+- name: Materialize enabled restic monitoring repositories
+  ansible.builtin.set_fact:
+    add_restic_monitoring_enabled_repositories: >-
+      {{
+        add_restic_monitoring_repositories
+        | selectattr('enabled', 'equalto', true)
+        | list
+      }}
+
+- name: Assert enabled restic monitoring repositories exist
+  ansible.builtin.assert:
+    that:
+      - add_restic_monitoring_enabled_repositories | length > 0
+    fail_msg: "add_restic_monitoring requires at least one enabled repository."
+
+- name: Validate enabled restic monitoring repository entries
+  ansible.builtin.assert:
+    that:
+      - item.user is defined
+      - item.user | string | trim | length > 0
+      - item.repository is defined
+      - item.repository | string | trim | length > 0
+      - item.stale_warning_after is defined
+      - item.stale_warning_after is string
+      - item.stale_warning_after is match('^[1-9][0-9]*[hd]$')
+    fail_msg: >-
+      Invalid enabled add_restic_retention_repositories entry for monitoring:
+      {{ item | to_nice_yaml }}
+  loop: "{{ add_restic_monitoring_enabled_repositories }}"
+  loop_control:
+    label: "{{ (item.user | default('')) ~ '/' ~ (item.repository | default('')) }}"
+
+- name: Build materialized restic monitoring repository metadata
+  ansible.builtin.set_fact:
+    add_restic_monitoring_materialized_repositories: >-
+      {{
+        (add_restic_monitoring_materialized_repositories | default([]))
+        + [
+            item
+            | combine(
+                {
+                  'key': (item.user | trim) ~ '/' ~ (item.repository | trim),
+                  'local_path': (
+                    add_restic_monitoring_root_dir
+                    ~ '/' ~ (item.user | trim)
+                    ~ '/' ~ (item.repository | trim)
+                  ),
+                  'env_file': (
+                    add_restic_monitoring_env_dir
+                    ~ '/'
+                    ~ (
+                      ((item.user | trim) ~ '__' ~ (item.repository | trim))
+                      | regex_replace('[^A-Za-z0-9._-]', '_')
+                    )
+                    ~ '.env'
+                  )
+                }
+              )
+          ]
+      }}
+  loop: "{{ add_restic_monitoring_enabled_repositories }}"
+  loop_control:
+    label: "{{ item.user }}/{{ item.repository }}"
+
+- name: Initialize restic monitoring runnable and skipped repositories
+  ansible.builtin.set_fact:
+    add_restic_monitoring_runnable_repositories: []
+    add_restic_monitoring_missing_password_repositories: []
+
+- name: Split restic monitoring repositories by password availability
+  ansible.builtin.set_fact:
+    add_restic_monitoring_runnable_repositories: >-
+      {{
+        (add_restic_monitoring_runnable_repositories | default([]))
+        + (
+            [item]
+            if (
+              item.key in add_restic_monitoring_repository_passwords
+              and
+              add_restic_monitoring_repository_passwords[item.key] | string | trim | length > 0
+            )
+            else []
+          )
+      }}
+    add_restic_monitoring_missing_password_repositories: >-
+      {{
+        (add_restic_monitoring_missing_password_repositories | default([]))
+        + (
+            [item]
+            if not (
+              item.key in add_restic_monitoring_repository_passwords
+              and
+              add_restic_monitoring_repository_passwords[item.key] | string | trim | length > 0
+            )
+            else []
+          )
+      }}
+  loop: "{{ add_restic_monitoring_materialized_repositories }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Warn about restic monitoring repositories without passwords
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: enabled monitoring repository {{ item.key }} has no
+      add_restic_retention_repository_passwords entry and will not be
+      monitored.
+  loop: "{{ add_restic_monitoring_missing_password_repositories }}"
+  loop_control:
+    label: "{{ item.key }}"
+  changed_when: false
+
+- name: Assert at least one restic monitoring repository is runnable
+  ansible.builtin.assert:
+    that:
+      - add_restic_monitoring_runnable_repositories | length > 0
+    fail_msg: >-
+      add_restic_monitoring requires at least one enabled repository with a
+      configured repository password.
+
+- name: Check restic binary exists
+  ansible.builtin.stat:
+    path: "{{ add_restic_monitoring_restic_binary_path }}"
+  register: add_restic_monitoring_restic_binary_stat
+
+- name: Assert restic binary exists
+  ansible.builtin.assert:
+    that:
+      - add_restic_monitoring_restic_binary_stat.stat.exists
+    fail_msg: >-
+      restic is not installed at {{ add_restic_monitoring_restic_binary_path }}.
+      Install the restic retention stack first.
+
+- name: Check restic monitoring service user exists
+  ansible.builtin.command:
+    argv:
+      - getent
+      - passwd
+      - "{{ add_restic_monitoring_service_user }}"
+  register: add_restic_monitoring_service_user_getent_result
+  changed_when: false
+
+- name: Assert restic monitoring service user exists
+  ansible.builtin.assert:
+    that:
+      - add_restic_monitoring_service_user_getent_result.rc == 0
+    fail_msg: >-
+      add_restic_monitoring_service_user {{ add_restic_monitoring_service_user }}
+      does not exist on the target host.
+
+- name: Ensure restic monitoring config directory exists
+  ansible.builtin.file:
+    path: "{{ add_restic_monitoring_config_dir }}"
+    state: directory
+    owner: root
+    group: "{{ add_restic_monitoring_service_group }}"
+    mode: "0750"
+
+- name: Render restic monitoring config
+  ansible.builtin.template:
+    src: config.json.j2
+    dest: "{{ add_restic_monitoring_config_path }}"
+    owner: root
+    group: "{{ add_restic_monitoring_service_group }}"
+    mode: "0640"
+  notify: Restart restic monitoring
+
+- name: Validate rendered restic monitoring config
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -m
+      - json.tool
+      - "{{ add_restic_monitoring_config_path }}"
+  changed_when: false
+
+- name: Ensure local restic monitoring build directory exists
+  ansible.builtin.file:
+    path: "{{ add_restic_monitoring_local_binary | dirname }}"
+    state: directory
+    mode: "0755"
+  delegate_to: localhost
+  become: false
+
+- name: Build restic monitoring binary on the controller
+  ansible.builtin.command:
+    argv:
+      - go
+      - build
+      - -trimpath
+      - -ldflags=-s -w
+      - -o
+      - "{{ add_restic_monitoring_local_binary }}"
+      - .
+    chdir: "{{ add_restic_monitoring_source_dir }}"
+  environment:
+    CGO_ENABLED: "0"
+    GOOS: linux
+    GOARCH: amd64
+  delegate_to: localhost
+  become: false
+  changed_when: false
+
+- name: Install restic monitoring binary
+  ansible.builtin.copy:
+    src: "{{ add_restic_monitoring_local_binary }}"
+    dest: "{{ add_restic_monitoring_binary_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart restic monitoring
+
+- name: Install restic monitoring systemd unit
+  ansible.builtin.template:
+    src: restic-monitoring.service.j2
+    dest: "{{ add_restic_monitoring_service_unit_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd for restic monitoring
+    - Restart restic monitoring
+
+- name: Flush handlers before enabling restic monitoring
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start restic monitoring
+  ansible.builtin.service:
+    name: "{{ add_restic_monitoring_service_name }}"
+    enabled: true
+    state: started

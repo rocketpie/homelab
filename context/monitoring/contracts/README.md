@@ -1,6 +1,7 @@
 # Monitoring contracts
 
-Versioned JSON documents the app reads from `MONITORING_SNAPSHOT_DIR`. The app
+Versioned JSON documents the app reads from `MONITORING_SNAPSHOT_DIR`, or from
+`MONITORING_BACKUPS_URL` for `backups.json` when configured. The app
 checks the supported `schemaVersion` for each document. The schema for
 `inventory.declared.json` is the full contract (currently version 2); the other
 schemas are deliberately not frozen yet and will follow the collectors that
@@ -11,7 +12,7 @@ examples once a schema is fixed.
 | --- | --- | --- |
 | `inventory.declared.json` | `add_monitoring` | implemented |
 | `inventory.observed.json` | Host collector | planned; schema deferred to producer |
-| `backups.json` | Backup checker on `restic1` | planned; schema deferred to producer |
+| `backups.json` | `add_restic_monitoring` on `restic1`; `rackview` fetches it over HTTP | implemented; schema deferred to producer |
 | `security.json` | Trivy scan / security collector | planned; schema deferred to producer |
 
 Rules:

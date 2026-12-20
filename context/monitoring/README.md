@@ -95,6 +95,7 @@ The dev container image includes Go 1.27.5. Do not install Go on the host.
 | `MONITORING_DATA_DIR` | `/data` | Parent of the database and snapshots. |
 | `MONITORING_DB_PATH` | `<data>/app.db` | Identity database. |
 | `MONITORING_SNAPSHOT_DIR` | `<data>/snapshots` | Generated JSON contracts, including `inventory.declared.json`. |
+| `MONITORING_BACKUPS_URL` | — | Read-only HTTP URL for `backups.json`; defaults to the local snapshot file when unset. |
 | `MONITORING_KUMA_URL` | `http://127.0.0.1:3001` | Kuma `/metrics` base URL. |
 | `MONITORING_KUMA_API_KEY` | — | Kuma API key for `/metrics`. |
 | `MONITORING_KUMA_USERNAME` | `api` | Basic-auth username; Kuma validates only the key. |
