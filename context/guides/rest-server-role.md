@@ -128,6 +128,7 @@ Endpoints:
 | --- | --- |
 | `GET /backup/run` | `200` if the checker recently completed and all `snapshots --json` checks succeeded; `503` if the checker is stale or a repo check failed. |
 | `GET /backup/fresh` | `200` if every enabled repo's latest snapshot is at most its `stale_warning_after`; `503` if any repo is stale, missing, or errored. |
+| `GET /backup/rclone` | `200` if the last `rclone-sync.service` run succeeded within `add_restic_monitoring_rclone_stale_after`; `503` if missing, failed, or stale. |
 | `GET /backups.json` | `200` with the observed `backups.json` contract; `rackview` fetches this via `MONITORING_BACKUPS_URL`. |
 
 The `/backup/run` and `/backup/fresh` failure responses use a short
@@ -141,13 +142,14 @@ dockerhost2/immich: 41h (max 2d)
 
 ### Kuma and rackview integration
 
-Kuma on the gateway polls two HTTP monitors, with no push tokens or per-repo
+Kuma on the gateway polls HTTP monitors, with no push tokens or per-repo
 monitors:
 
 | Monitor | URL |
 | --- | --- |
 | `backup/run` | `http://backup.vpn.lan:5747/backup/run` |
 | `backup/fresh` | `http://backup.vpn.lan:5747/backup/fresh` |
+| `backup/rclone` | `http://backup.vpn.lan:5747/backup/rclone` |
 
 For both monitors:
 

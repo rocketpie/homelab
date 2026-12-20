@@ -25,6 +25,10 @@ add_restic_monitoring_check_interval: "15m"
 add_restic_monitoring_check_max_age: "6h"
 add_restic_monitoring_command_timeout: "2m"
 
+add_restic_monitoring_rclone_service_name: >-
+  {{ add_rclone_service_name | default('rclone-sync.service') }}
+add_restic_monitoring_rclone_stale_after: "48h"
+
 add_restic_monitoring_repositories: >-
   {{ add_restic_retention_repositories | default([]) }}
 add_restic_monitoring_repository_passwords: >-

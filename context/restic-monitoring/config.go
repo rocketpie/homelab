@@ -13,19 +13,29 @@ import (
 )
 
 const (
-	defaultCheckInterval  = 15 * time.Minute
-	defaultCheckMaxAge    = 6 * time.Hour
-	defaultCommandTimeout = 2 * time.Minute
-	defaultResticBinary   = "/usr/bin/restic"
+	defaultCheckInterval    = 15 * time.Minute
+	defaultCheckMaxAge      = 6 * time.Hour
+	defaultCommandTimeout   = 2 * time.Minute
+	defaultResticBinary     = "/usr/bin/restic"
+	defaultSystemctlBinary  = "/usr/bin/systemctl"
+	defaultRcloneService    = "rclone-sync.service"
+	defaultRcloneStaleAfter = 48 * time.Hour
 )
 
 type Config struct {
-	ListenAddress  string       `json:"listenAddress"`
-	CheckInterval  string       `json:"checkInterval"`
-	CheckMaxAge    string       `json:"checkMaxAge"`
-	CommandTimeout string       `json:"commandTimeout"`
-	ResticBinary   string       `json:"resticBinary"`
-	Repositories   []RepoConfig `json:"repositories"`
+	ListenAddress   string        `json:"listenAddress"`
+	CheckInterval   string        `json:"checkInterval"`
+	CheckMaxAge     string        `json:"checkMaxAge"`
+	CommandTimeout  string        `json:"commandTimeout"`
+	ResticBinary    string        `json:"resticBinary"`
+	SystemctlBinary string        `json:"systemctlBinary"`
+	Rclone          *RcloneConfig `json:"rclone"`
+	Repositories    []RepoConfig  `json:"repositories"`
+}
+
+type RcloneConfig struct {
+	Service    string `json:"service"`
+	StaleAfter string `json:"staleAfter"`
 }
 
 type RepoConfig struct {
@@ -36,12 +46,19 @@ type RepoConfig struct {
 }
 
 type parsedConfig struct {
-	ListenAddress  string
-	CheckInterval  time.Duration
-	CheckMaxAge    time.Duration
-	CommandTimeout time.Duration
-	ResticBinary   string
-	Repositories   []repositoryConfig
+	ListenAddress   string
+	CheckInterval   time.Duration
+	CheckMaxAge     time.Duration
+	CommandTimeout  time.Duration
+	ResticBinary    string
+	SystemctlBinary string
+	Rclone          rcloneConfig
+	Repositories    []repositoryConfig
+}
+
+type rcloneConfig struct {
+	Service    string
+	StaleAfter time.Duration
 }
 
 type repositoryConfig struct {
@@ -96,6 +113,24 @@ func parseConfig(raw Config) (parsedConfig, error) {
 	if resticBinary == "" {
 		resticBinary = defaultResticBinary
 	}
+	systemctlBinary := strings.TrimSpace(raw.SystemctlBinary)
+	if systemctlBinary == "" {
+		systemctlBinary = defaultSystemctlBinary
+	}
+
+	rclone := rcloneConfig{Service: defaultRcloneService, StaleAfter: defaultRcloneStaleAfter}
+	if raw.Rclone != nil {
+		if service := strings.TrimSpace(raw.Rclone.Service); service != "" {
+			rclone.Service = service
+		}
+		if strings.TrimSpace(raw.Rclone.StaleAfter) != "" {
+			staleAfter, err := parseStaleAge(raw.Rclone.StaleAfter)
+			if err != nil {
+				return parsedConfig{}, fmt.Errorf("rclone: %w", err)
+			}
+			rclone.StaleAfter = staleAfter
+		}
+	}
 	if len(raw.Repositories) == 0 {
 		return parsedConfig{}, fmt.Errorf("repositories must contain at least one entry")
 	}
@@ -127,12 +162,14 @@ func parseConfig(raw Config) (parsedConfig, error) {
 	}
 
 	return parsedConfig{
-		ListenAddress:  listenAddress,
-		CheckInterval:  checkInterval,
-		CheckMaxAge:    checkMaxAge,
-		CommandTimeout: commandTimeout,
-		ResticBinary:   resticBinary,
-		Repositories:   repositories,
+		ListenAddress:   listenAddress,
+		CheckInterval:   checkInterval,
+		CheckMaxAge:     checkMaxAge,
+		CommandTimeout:  commandTimeout,
+		ResticBinary:    resticBinary,
+		SystemctlBinary: systemctlBinary,
+		Rclone:          rclone,
+		Repositories:    repositories,
 	}, nil
 }
 

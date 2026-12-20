@@ -11,9 +11,14 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+)
+
+const (
+	systemctlTimeout = 5 * time.Second
 )
 
 const (
@@ -377,11 +382,98 @@ func formatAge(duration time.Duration) string {
 	return fmt.Sprintf("%dh", hours)
 }
 
+func (s *Service) RcloneStatus(now time.Time) (bool, string) {
+	ctx, cancel := context.WithTimeout(context.Background(), systemctlTimeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, s.config.SystemctlBinary,
+		"show",
+		"--timestamp=unix",
+		"--property=LoadState",
+		"--property=Result",
+		"--property=ExecMainStatus",
+		"--property=ExecMainExitTimestamp",
+		s.config.Rclone.Service,
+	)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		message := condenseError(stderr.String())
+		if message != "" {
+			message = ": " + message
+		}
+		return false, fmt.Sprintf("rclone sync status unavailable: %v%s\n", err, message)
+	}
+
+	properties := map[string]string{}
+	for _, line := range strings.Split(stdout.String(), "\n") {
+		key, value, found := strings.Cut(strings.TrimSpace(line), "=")
+		if found {
+			properties[key] = value
+		}
+	}
+	if properties["LoadState"] == "not-found" {
+		return false, fmt.Sprintf("rclone sync service not found: %s\n", s.config.Rclone.Service)
+	}
+
+	exitTimestamp := properties["ExecMainExitTimestamp"]
+	if exitTimestamp == "" || exitTimestamp == "n/a" {
+		return false, "rclone sync has not completed yet\n"
+	}
+	lastRun, err := parseSystemdTimestamp(exitTimestamp)
+	if err != nil {
+		return false, "rclone sync status unavailable: could not parse last run time\n"
+	}
+
+	result := valueOr(properties["Result"], "unknown")
+	exitStatus := valueOr(properties["ExecMainStatus"], "unknown")
+	if result != "success" || exitStatus != "0" {
+		return false, fmt.Sprintf("rclone sync failed:\nlast run: %s (result %s, exit %s)\n",
+			lastRun.UTC().Format(time.RFC3339), result, exitStatus)
+	}
+
+	age := now.Sub(lastRun)
+	if age < 0 {
+		age = 0
+	}
+	if age > s.config.Rclone.StaleAfter {
+		return false, fmt.Sprintf("rclone sync stale:\nlast success: %s ago (max %s)\n",
+			formatAge(age), formatAge(s.config.Rclone.StaleAfter))
+	}
+	return true, fmt.Sprintf("ok: rclone sync succeeded %s ago (max %s)\n",
+		formatAge(age), formatAge(s.config.Rclone.StaleAfter))
+}
+
+func parseSystemdTimestamp(value string) (time.Time, error) {
+	value = strings.TrimPrefix(strings.TrimSpace(value), "@")
+	if seconds, err := strconv.ParseInt(value, 10, 64); err == nil {
+		return time.Unix(seconds, 0).UTC(), nil
+	}
+	if floating, err := strconv.ParseFloat(value, 64); err == nil {
+		seconds := int64(floating)
+		nanoseconds := int64((floating - float64(seconds)) * float64(time.Second))
+		return time.Unix(seconds, nanoseconds).UTC(), nil
+	}
+	if parsed, err := time.Parse(time.RFC3339, value); err == nil {
+		return parsed.UTC(), nil
+	}
+	return time.Time{}, errors.New("invalid systemd timestamp")
+}
+
+func valueOr(value, fallback string) string {
+	if strings.TrimSpace(value) == "" {
+		return fallback
+	}
+	return value
+}
+
 func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /backups.json", s.handleDocument)
 	mux.HandleFunc("GET /backup/run", s.handleRun)
 	mux.HandleFunc("GET /backup/fresh", s.handleFresh)
+	mux.HandleFunc("GET /backup/rclone", s.handleRclone)
 	return mux
 }
 
@@ -406,6 +498,11 @@ func (s *Service) handleRun(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Service) handleFresh(w http.ResponseWriter, _ *http.Request) {
 	ok, body := s.FreshStatus(s.now())
+	writeTextResponse(w, ok, body)
+}
+
+func (s *Service) handleRclone(w http.ResponseWriter, _ *http.Request) {
+	ok, body := s.RcloneStatus(s.now())
 	writeTextResponse(w, ok, body)
 }
 

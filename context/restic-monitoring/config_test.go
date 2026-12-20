@@ -59,6 +59,7 @@ func TestParseConfigValidatesInputs(t *testing.T) {
 		{ListenAddress: "10.13.0.13:70000", Repositories: valid.Repositories},
 		{ListenAddress: "10.13.0.13:8080"},
 		{ListenAddress: "10.13.0.13:8080", CheckInterval: "nope", Repositories: valid.Repositories},
+		{ListenAddress: "10.13.0.13:8080", Rclone: &RcloneConfig{StaleAfter: "2w"}, Repositories: valid.Repositories},
 		{ListenAddress: "10.13.0.13:8080", Repositories: []RepoConfig{
 			valid.Repositories[0],
 			valid.Repositories[0],

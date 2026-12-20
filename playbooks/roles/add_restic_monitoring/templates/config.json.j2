@@ -4,6 +4,10 @@
   "checkMaxAge": {{ add_restic_monitoring_check_max_age | to_json }},
   "commandTimeout": {{ add_restic_monitoring_command_timeout | to_json }},
   "resticBinary": {{ add_restic_monitoring_restic_binary_path | to_json }},
+  "rclone": {
+    "service": {{ add_restic_monitoring_rclone_service_name | to_json }},
+    "staleAfter": {{ add_restic_monitoring_rclone_stale_after | to_json }}
+  },
   "repositories": [
 {% for repository in add_restic_monitoring_runnable_repositories %}
     {

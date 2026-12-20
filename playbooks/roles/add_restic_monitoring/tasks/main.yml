@@ -17,6 +17,9 @@
       - add_restic_monitoring_check_interval | string | trim | length > 0
       - add_restic_monitoring_check_max_age | string | trim | length > 0
       - add_restic_monitoring_command_timeout | string | trim | length > 0
+      - add_restic_monitoring_rclone_service_name | string | trim | length > 0
+      - add_restic_monitoring_rclone_stale_after is string
+      - add_restic_monitoring_rclone_stale_after is match('^[1-9][0-9]*[hd]$')
       - add_restic_monitoring_repositories | length > 0
     fail_msg: >-
       add_restic_monitoring requires a Linux amd64 host, a service user and

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -240,6 +241,66 @@ func TestRunStatusDetectsStaleCheckerAndPendingState(t *testing.T) {
 	ok, body = service.RunStatus(now.Add(7 * time.Hour))
 	if ok || !strings.Contains(body, "backup check stale:") || !strings.Contains(body, "max 6h") {
 		t.Fatalf("unexpected stale run status: %v %q", ok, body)
+	}
+}
+
+func writeFakeSystemctl(t *testing.T, output string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "systemctl")
+	script := "#!/bin/sh\ncat <<'EOF'\n" + output + "\nEOF\n"
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestRcloneStatusReportsSuccessStaleFailureAndMissing(t *testing.T) {
+	now := time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC)
+	restic := writeFakeRestic(t)
+	env := writePasswordFile(t, "RESTIC_PASSWORD="+testPassword+"\n")
+	cfg := testConfig(t, restic, testRepo("dockerhost2/immich", "/repo-good", env, "2d"))
+	cfg.Rclone = rcloneConfig{Service: "rclone-sync.service", StaleAfter: 48 * time.Hour}
+
+	successAt := time.Date(2026, 1, 2, 21, 0, 0, 0, time.UTC)
+	cfg.SystemctlBinary = writeFakeSystemctl(t,
+		"LoadState=loaded\nResult=success\nExecMainStatus=0\nExecMainExitTimestamp=@"+strconv.FormatInt(successAt.Unix(), 10))
+	service := serviceAt(cfg, now)
+	ok, body := service.RcloneStatus(now)
+	if !ok || !strings.Contains(body, "rclone sync succeeded 3h ago (max 2d)") {
+		t.Fatalf("unexpected success status: %v %q", ok, body)
+	}
+
+	response := httptest.NewRecorder()
+	service.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/backup/rclone", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("rclone endpoint status %d body %s", response.Code, response.Body.String())
+	}
+
+	ok, body = service.RcloneStatus(now.Add(50 * time.Hour))
+	if ok || !strings.Contains(body, "rclone sync stale:") || !strings.Contains(body, "max 2d") {
+		t.Fatalf("unexpected stale status: %v %q", ok, body)
+	}
+
+	cfg.SystemctlBinary = writeFakeSystemctl(t,
+		"LoadState=loaded\nResult=exit-code\nExecMainStatus=1\nExecMainExitTimestamp=@"+strconv.FormatInt(successAt.Unix(), 10))
+	service = serviceAt(cfg, now)
+	ok, body = service.RcloneStatus(now)
+	if ok || !strings.Contains(body, "rclone sync failed:") || !strings.Contains(body, "exit 1") {
+		t.Fatalf("unexpected failure status: %v %q", ok, body)
+	}
+
+	cfg.SystemctlBinary = writeFakeSystemctl(t, "LoadState=loaded\nResult=\nExecMainStatus=\nExecMainExitTimestamp=n/a")
+	service = serviceAt(cfg, now)
+	ok, body = service.RcloneStatus(now)
+	if ok || !strings.Contains(body, "has not completed yet") {
+		t.Fatalf("unexpected not-run status: %v %q", ok, body)
+	}
+
+	cfg.SystemctlBinary = writeFakeSystemctl(t, "LoadState=not-found\nResult=\nExecMainStatus=\nExecMainExitTimestamp=")
+	service = serviceAt(cfg, now)
+	ok, body = service.RcloneStatus(now)
+	if ok || !strings.Contains(body, "service not found") {
+		t.Fatalf("unexpected missing-service status: %v %q", ok, body)
 	}
 }
 
