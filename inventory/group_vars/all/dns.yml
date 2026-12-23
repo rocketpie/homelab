@@ -20,3 +20,11 @@ homelab_dns_local_tld: "lan"
 homelab_dns_records:
   "192.168.178.22":
     - "autoinstall-seed.lan"
+  "10.13.0.16":
+    - "gateway1.vpn.lan"
+  "10.13.0.3":
+    - "gatway1-agent.vpn.lan"
+  "10.13.0.15":
+    - "gateway2.vpn.lan"
+  "10.13.0.17":
+    - "gatway2-agent.vpn.lan"
