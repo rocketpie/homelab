@@ -5,6 +5,23 @@
 - warn on duplicate cross-host route hostnames; keep the per-host uniqueness assert in `add_caddy`.
 - warn when vault files do not contain all required host template items (yaml schema?)
 
+# gateway1 re-setup prod
+- backup monitoring on gateway1-agent
+- backup websites on gateway1-agent
+- backup vpn on gateway2
+- remove restic1 vault data (gateway1)
+- update restic1 users and retention
+- re-setup gateway1
+- restore vpn
+- restore monitoring
+- activate backup timers on gateway1
+- switch vpn dns to gatway1
+- reconnect dns, dockerhost2, james, restic1
+- deploy websites (restore backup)
+- test / validate
+- re-setup gateway2-agent
+
+
 # SSH Warning
 /opt/ansible/venv/lib/python3.12/site-packages/ansible/_internal/_ssh/_ssh_agent.py:18: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
   from cryptography.hazmat.primitives.asymmetric.dsa import (
