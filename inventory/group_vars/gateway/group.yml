@@ -1,0 +1,71 @@
+---
+# Shared public gateway policy. Values that are identical on every gateway
+# belong here; keep only per-host routes, VPN exposure, and vault templates in
+# the host files.
+ansible_user: root
+add_firewall_ssh_port: 22
+
+# Host-local inbound exposure. Keep in sync with the Caddy listeners and the
+# WireGuard port.
+add_firewall_allowed_tcp_ports:
+  - 80
+  - 443
+add_firewall_allowed_udp_ports:
+  - 443
+
+# Testing: use Caddy's local CA before public DNS cutover.
+# Set this to false (default) and rerun when DNS points at this host.
+# This stays host-local when needed; the production default is false.
+add_caddy_acme_email: "lars@co3d.eu"
+
+# TODO: remove. we don't init vpn, we have a backup
+add_vpn_gateway_wg_easy_init_host: "vpn.co3d.eu"
+
+# dynamic routes are registered per website by the deploy agent.
+add_website_domain_suffixes:
+  - co3d.eu
+# Reserve all permanent names so a website deploy cannot claim them.
+add_website_reserved_domains:
+  - vpn.co3d.eu
+  - status.co3d.eu
+
+# The website backup guide notes how to reach this host via ssh.
+add_website_backup_pull_host: "{{ ansible_host }}"
+
+# Preserve the CI publish key across playbook runs. Rotate it deliberately.
+add_website_publish_key_rotate: false
+
+# monitoring needs to resolve alerting channels when vpn is down. 
+add_vpn_client_use_vpn_dns: false
+add_vpn_client_split_dns_domains:
+  - "~vpn.lan"
+
+# rackview authentication.
+add_monitoring_app_bootstrap_admin_emails: "lars@co3d.eu"
+
+add_admin_scripts_user: "root"
+add_admin_scripts_group: "root"
+
+# Shared gateway backup definitions. Every gateway uses the same rest-server
+# user and repository names so either host can restore the other's backups.
+add_restic_client_repositories:
+  - name: "monitoring"
+    path: "/opt/monitoring/backup"
+    repository: "rest:http://{rest_username}:{rest_password}@backup.vpn.lan:8000/{rest_username}/monitoring"
+    backup_pre_command: "/usr/local/sbin/monitoring-snapshot"
+    backup_timer_on_calendar: "*-*-* 03:30:00"
+    backup_timer_randomized_delay_sec: "15m"
+    backup_schedule_enabled: false
+  - name: "vpn-gateway"
+    path: "/opt/vpn-gateway/backup"
+    repository: "rest:http://{rest_username}:{rest_password}@backup.vpn.lan:8000/{rest_username}/vpn-gateway"
+    backup_pre_command: "/usr/local/sbin/vpn-gateway-backup"
+    backup_timer_on_calendar: "*-*-* 03:00:00"
+    backup_timer_randomized_delay_sec: "15m"
+    backup_schedule_enabled: false
+
+add_restic_client_host_extra_scripts:
+  - name: "monitoring-restore"
+    link_target: "/usr/local/sbin/monitoring-restore"
+  - name: "vpn-gateway-restore"
+    link_target: "/usr/local/sbin/vpn-gateway-restore"

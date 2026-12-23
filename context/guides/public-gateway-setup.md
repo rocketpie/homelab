@@ -65,6 +65,17 @@ UI is published only on host loopback and Caddy reaches it there.
 Firewall exposure is intentionally host-local. Each gateway's `host.yml` lists
 `add_firewall_allowed_tcp_ports`, `add_firewall_allowed_udp_ports`, and, for VPN hosts, `add_firewall_wireguard_ports`.
 
+## Shared Gateway Backups
+
+Gateway hosts share a common `gateway` rest-server user and repository
+namespace so either host can restore the other's backups. The shared backup
+definitions live in `inventory/group_vars/gateway/group.yml` and cover both
+`monitoring` and `vpn-gateway`. Keep the matching
+`add_restic_client_repository_credentials` entries in every gateway host's
+`vault.yml` with the same shared `rest_username`, `rest_password`, and
+per-repository `repository_password` values. Enable the backup timers only on
+the active production host.
+
 ## DNS and Ports
 
 Caddy obtains Let's Encrypt certificates over HTTP-01/TLS-ALPN, so every routed
@@ -86,16 +97,6 @@ Inbound ports on a public host:
 Exposure is host policy in each gateway's `host.yml`:
 
 ```yaml
-# gateway1
-add_firewall_allowed_tcp_ports:
-  - 80
-  - 443
-add_firewall_allowed_udp_ports:
-  - 443
-```
-
-```yaml
-# gateway2 also allows WireGuard
 add_firewall_allowed_tcp_ports:
   - 80
   - 443
@@ -104,6 +105,9 @@ add_firewall_allowed_udp_ports:
 add_firewall_wireguard_ports:
   - 51820
 ```
+
+Omit `add_firewall_wireguard_ports` when the host does not run
+`add_vpn_gateway`.
 
 Keep these lists in sync with `add_caddy_http_port`,
 `add_caddy_https_port`, `add_caddy_http3`, and
@@ -168,6 +172,10 @@ VPN config is present, `add_vpn_client`. The website role installs the rootless
 runtime, the publish/backup accounts, and the deploy agent. It does not need a
 list of websites. `add_monitoring` is loopback-only and needs no Caddy route.
 
+Every gateway host belongs in the `gateway` group. Shared gateway policy and
+backup definitions live under `inventory/group_vars/gateway/`; keep only
+host-local routes, VPN exposure, and vault templates in the host files.
+
 Host vars contain **static policy**, not a per-website catalog:
 
 ```yaml
@@ -221,7 +229,7 @@ reserved names, port range, resource caps, and runtime.
 
 ### VPN
 
-`inventory/host_vars/gatewayX/host.yml`:
+In the gateway host's `host.yml`:
 
 ```yaml
 ---
@@ -270,10 +278,8 @@ Inside the dev container:
 pwsh tests/verify-devcontainer.ps1
 pwsh tests/verify-public-gateway-config.ps1
 pwsh tests/verify-public-deploy-script.ps1
-pwsh run.ps1 add-public-gateway.yml -Limit gateway1
+pwsh run.ps1 add-public-gateway.yml -Limit <host>
 ```
-
-Omit `-Limit` to run every public host.
 
 ## Validation
 

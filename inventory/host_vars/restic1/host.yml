@@ -103,8 +103,20 @@ add_restic_retention_repositories:
       - "--keep-weekly"
       - "8"
       - "--prune"
-  - user: "gateway1"
+  - user: "gateway"
     repository: "monitoring"
+    enabled: true
+    stale_warning_after: "2d"
+    forget_args:
+      - "--keep-within"
+      - "7d"
+      - "--keep-weekly"
+      - "4"
+      - "--keep-monthly"
+      - "6"
+      - "--prune"
+  - user: "gateway"
+    repository: "vpn-gateway"
     enabled: true
     stale_warning_after: "2d"
     forget_args:
@@ -144,7 +156,7 @@ host_users:
 #     password: "SECRET_VALUE_HERE"
 #   - user: "james"
 #     password: "SECRET_VALUE_HERE"
-#   - user: "gateway1"
+#   - user: "gateway"
 #     password: "SECRET_VALUE_HERE"
 #
 # add_restic_retention_repository_passwords:
@@ -155,7 +167,8 @@ host_users:
 #   "dockerhost2/paperless": "SECRET_VALUE_HERE"
 #   "dockerhost2/immich": "SECRET_VALUE_HERE"
 #   "james/influxdb": "SECRET_VALUE_HERE"
-#   "gateway1/monitoring": "SECRET_VALUE_HERE"
+#   "gateway/monitoring": "SECRET_VALUE_HERE"
+#   "gateway/vpn-gateway": "SECRET_VALUE_HERE"
 #
 # add_rclone_remote_config_content: |
 #   [pCloud]

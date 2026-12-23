@@ -8,6 +8,12 @@
     fail_msg: >-
       add_vpn_gateway requires an Ubuntu host and a valid WireGuard port.
 
+- name: Install vpn_gateway packages
+  ansible.builtin.apt:
+    name: "{{ add_vpn_gateway_packages }}"
+    state: present
+    update_cache: true
+
 - name: Check Docker Compose availability
   ansible.builtin.command:
     argv:
@@ -28,6 +34,30 @@
     - "{{ add_vpn_gateway_wg_easy_data_dir }}"
   loop_control:
     label: "{{ item }}"
+
+- name: Ensure the vpn_gateway backup staging directory exists
+  ansible.builtin.file:
+    path: "{{ add_vpn_gateway_backup_dir }}"
+    state: directory
+    owner: "{{ add_vpn_gateway_owner }}"
+    group: "{{ add_vpn_gateway_group }}"
+    mode: "0700"
+
+- name: Install the vpn_gateway backup script
+  ansible.builtin.template:
+    src: vpn-gateway-backup.sh.j2
+    dest: "{{ add_vpn_gateway_backup_script_path }}"
+    owner: "{{ add_vpn_gateway_owner }}"
+    group: "{{ add_vpn_gateway_group }}"
+    mode: "0750"
+
+- name: Install the vpn_gateway restore helper
+  ansible.builtin.template:
+    src: vpn-gateway-restore.sh.j2
+    dest: "{{ add_vpn_gateway_restore_script_path }}"
+    owner: "{{ add_vpn_gateway_owner }}"
+    group: "{{ add_vpn_gateway_group }}"
+    mode: "0750"
 
 - name: Inspect the shared reverse-proxy network
   ansible.builtin.command:

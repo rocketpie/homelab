@@ -105,6 +105,8 @@ Write-Host "[ok] legacy add_lobby role is removed"
 $backupReadmeTemplate = Join-Path $repoRoot "playbooks/roles/add_website/templates/website-backup-README.md.j2"
 Assert-Path (Join-Path $repoRoot "playbooks/roles/add_monitoring/templates/monitoring-snapshot.sh.j2")
 Assert-Path (Join-Path $repoRoot "playbooks/roles/add_monitoring/templates/monitoring-restore.sh.j2")
+Assert-Path (Join-Path $repoRoot "playbooks/roles/add_vpn_gateway/templates/vpn-gateway-backup.sh.j2")
+Assert-Path (Join-Path $repoRoot "playbooks/roles/add_vpn_gateway/templates/vpn-gateway-restore.sh.j2")
 Assert-Path (Join-Path $repoRoot "playbooks/roles/add_monitoring/templates/app.env.j2")
 Assert-Path (Join-Path $repoRoot "playbooks/roles/add_monitoring/templates/app.Dockerfile.j2")
 foreach ($template in @(
@@ -407,6 +409,13 @@ if ($monitoringDefaults -notmatch '(?m)^add_monitoring_app_listen_host:\s*127\.0
     throw "The rackview listener must stay loopback-only."
 }
 Write-Host "[ok] monitoring image pin, loopback listeners, snapshot hook, and optional SMTP config"
+
+$vpnGatewayDefaultsPath = Join-Path $repoRoot "playbooks/roles/add_vpn_gateway/defaults/main.yml"
+$vpnGatewayDefaults = Get-Content -LiteralPath $vpnGatewayDefaultsPath -Raw
+if ($vpnGatewayDefaults -notmatch '(?m)^add_vpn_gateway_backup_script_path:\s*/usr/local/sbin/vpn-gateway-backup\s*$') {
+    throw "The vpn_gateway backup script path must be stable for restic."
+}
+Write-Host "[ok] vpn_gateway backup hook"
 
 & ansible-playbook -i $inventory $playbook --syntax-check | Out-Null
 if ($LASTEXITCODE -ne 0) {

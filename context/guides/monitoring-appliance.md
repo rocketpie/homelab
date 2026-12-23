@@ -143,7 +143,7 @@ The restic client backs up that staging path to the `monitoring` repository on
 `restic1`:
 
 ```text
-rest:http://<gateway1>:<password>@backup.vpn.lan:8000/gateway1/monitoring
+rest:http://<gateway>:<password>@backup.vpn.lan:8000/gateway/monitoring
 ```
 
 `restic-restore-monitoring` restores the staging copy. `monitoring-restore`

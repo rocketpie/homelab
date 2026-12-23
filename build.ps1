@@ -18,6 +18,7 @@ function Main {
     & $vaultPasswordScript | Out-Null # ensure vault password is available in the dev container
     Sync-VaultTemplateComments
     Invoke-PlaybookSyntaxChecks
+    Invoke-ResticInventoryChecks
 
     $vaultExcludes = Get-ChildItem -Path $PSScriptRoot -Recurse -Filter "vault.yml" -File |
     ForEach-Object {
@@ -55,6 +56,162 @@ function Invoke-PlaybookSyntaxChecks {
         & ansible-playbook -i $inventory $playbook.FullName --syntax-check
         if ($LASTEXITCODE -ne 0) {
             throw "ansible-playbook --syntax-check failed for $relativePath"
+        }
+    }
+}
+
+function Get-InventoryGroupHostNames {
+    param(
+        [Parameter(Mandatory)]
+        $Inventory,
+
+        [Parameter(Mandatory)]
+        [string]$GroupName
+    )
+
+    $groupProperty = $Inventory.PSObject.Properties[$GroupName]
+    if ($null -eq $groupProperty -or $null -eq $groupProperty.Value) {
+        return @()
+    }
+
+    $hostsProperty = $groupProperty.Value.PSObject.Properties["hosts"]
+    if ($null -eq $hostsProperty -or $null -eq $hostsProperty.Value) {
+        return @()
+    }
+
+    if ($hostsProperty.Value -is [System.Management.Automation.PSCustomObject]) {
+        return @($hostsProperty.Value.PSObject.Properties.Name)
+    }
+
+    return @($hostsProperty.Value)
+}
+
+function Get-InventoryHostVar {
+    param(
+        [Parameter(Mandatory)]
+        $Hostvars,
+
+        [Parameter(Mandatory)]
+        [string]$HostName,
+
+        [Parameter(Mandatory)]
+        [string]$Name
+    )
+
+    $hostProperty = $Hostvars.PSObject.Properties[$HostName]
+    if ($null -eq $hostProperty -or $null -eq $hostProperty.Value) {
+        return $null
+    }
+
+    $valueProperty = $hostProperty.Value.PSObject.Properties[$Name]
+    if ($null -eq $valueProperty) {
+        return $null
+    }
+
+    return $valueProperty.Value
+}
+
+function Invoke-ResticInventoryChecks {
+    $inventory = Join-Path $PSScriptRoot "inventory/hosts.yml"
+    $inventoryJson = & ansible-inventory -i $inventory --vault-password-file $vaultPasswordScript --list | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $null -eq $inventoryJson) {
+        Write-Warning "Could not read inventory for restic consistency checks."
+        return
+    }
+
+    $hostvarsProperty = $inventoryJson.PSObject.Properties["_meta"]
+    if ($null -eq $hostvarsProperty -or $null -eq $hostvarsProperty.Value) {
+        Write-Warning "Inventory output has no _meta.hostvars for restic consistency checks."
+        return
+    }
+
+    $hostvars = $hostvarsProperty.Value.PSObject.Properties["hostvars"].Value
+    $retentionKeys = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $retentionRepoNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $hasRetentionRepositories = $false
+    foreach ($hostVariable in $hostvars.PSObject.Properties) {
+        $retentionRepositories = Get-InventoryHostVar -Hostvars $hostvars -HostName $hostVariable.Name -Name "add_restic_retention_repositories"
+        if ($null -eq $retentionRepositories -or @($retentionRepositories).Count -eq 0) {
+            continue
+        }
+
+        $hasRetentionRepositories = $true
+        foreach ($retentionRepository in @($retentionRepositories)) {
+            $userProperty = $retentionRepository.PSObject.Properties["user"]
+            $repositoryProperty = $retentionRepository.PSObject.Properties["repository"]
+            $user = if ($null -ne $userProperty -and $null -ne $userProperty.Value) { [string]$userProperty.Value } else { "" }
+            $repositoryName = if ($null -ne $repositoryProperty -and $null -ne $repositoryProperty.Value) { [string]$repositoryProperty.Value } else { "" }
+            if (-not [string]::IsNullOrWhiteSpace($user) -and -not [string]::IsNullOrWhiteSpace($repositoryName)) {
+                [void]$retentionKeys.Add("$($user.Trim())/$($repositoryName.Trim())")
+            }
+            if (-not [string]::IsNullOrWhiteSpace($repositoryName)) {
+                [void]$retentionRepoNames.Add($repositoryName.Trim())
+            }
+        }
+    }
+    if (-not $hasRetentionRepositories) {
+        Write-Warning "Inventory has no host with add_restic_retention_repositories configured; skipping repository match checks."
+    }
+
+    $resticClientHosts = @(Get-InventoryGroupHostNames -Inventory $inventoryJson -GroupName "restic_client")
+    foreach ($hostName in $resticClientHosts) {
+        $repositories = Get-InventoryHostVar -Hostvars $hostvars -HostName $hostName -Name "add_restic_client_repositories"
+        if ($null -eq $repositories -or @($repositories).Count -eq 0) {
+            Write-Warning "restic_client host '$hostName' has no add_restic_client_repositories configured."
+            continue
+        }
+
+        if (-not $hasRetentionRepositories) {
+            continue
+        }
+
+        foreach ($repository in @($repositories)) {
+            $nameProperty = $repository.PSObject.Properties["name"]
+            $urlProperty = $repository.PSObject.Properties["repository"]
+            $name = if ($null -ne $nameProperty -and $null -ne $nameProperty.Value) { [string]$nameProperty.Value } else { "" }
+            $url = if ($null -ne $urlProperty -and $null -ne $urlProperty.Value) { [string]$urlProperty.Value } else { "" }
+            if ([string]::IsNullOrWhiteSpace($url)) {
+                continue
+            }
+
+            if ($url -notmatch '^rest:(?:https?)://(?:[^/]+@)?[^/]+/(.+)$') {
+                continue
+            }
+
+            $pathSegments = @($Matches[1].Trim("/") -split "/" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+            if ($pathSegments.Count -eq 0) {
+                continue
+            }
+
+            $repositoryName = $pathSegments[-1]
+            $urlUser = if ($pathSegments.Count -ge 2) { $pathSegments[-2] } else { "" }
+            $resolvedUser = $urlUser
+            if ($resolvedUser -eq "{rest_username}") {
+                $resolvedUser = ""
+                $credentials = Get-InventoryHostVar -Hostvars $hostvars -HostName $hostName -Name "add_restic_client_repository_credentials"
+                if ($null -ne $credentials) {
+                    $credentialProperty = $credentials.PSObject.Properties[$name]
+                    if ($null -ne $credentialProperty -and $null -ne $credentialProperty.Value) {
+                        $restUsernameProperty = $credentialProperty.Value.PSObject.Properties["rest_username"]
+                        if ($null -ne $restUsernameProperty -and $null -ne $restUsernameProperty.Value) {
+                            $candidate = [string]$restUsernameProperty.Value
+                            if (-not [string]::IsNullOrWhiteSpace($candidate) -and -not $candidate.StartsWith('$ANSIBLE_VAULT')) {
+                                $resolvedUser = $candidate.Trim()
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (-not [string]::IsNullOrWhiteSpace($resolvedUser)) {
+                $expectedKey = "$resolvedUser/$repositoryName"
+                if (-not $retentionKeys.Contains($expectedKey)) {
+                    Write-Warning "restic_client host '$hostName' repository '$name' targets '$expectedKey' but no host in the inventory has a matching add_restic_retention_repositories entry."
+                }
+            }
+            elseif (-not $retentionRepoNames.Contains($repositoryName)) {
+                Write-Warning "restic_client host '$hostName' repository '$name' targets '$repositoryName' but no host in the inventory has a matching add_restic_retention_repositories entry."
+            }
         }
     }
 }

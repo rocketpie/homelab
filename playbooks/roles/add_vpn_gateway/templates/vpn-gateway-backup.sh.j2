@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+live_dir={{ add_vpn_gateway_wg_easy_data_dir | quote }}
+staging_dir={{ add_vpn_gateway_backup_dir | quote }}
+db_name={{ add_vpn_gateway_wg_easy_db_name | quote }}
+
+umask 077
+install -d -m 0700 "$staging_dir"
+
+# wg-easy keeps its state in SQLite in WAL mode. Copying wg-easy.db directly
+# can capture a half-committed database, so use SQLite's online backup API.
+tmp_db="$staging_dir/.${db_name}.tmp"
+rm -f "$tmp_db"
+python3 - "$live_dir/$db_name" "$tmp_db" <<'PY'
+import sqlite3
+import sys
+
+source = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
+target = sqlite3.connect(sys.argv[2])
+try:
+    source.backup(target)
+finally:
+    target.close()
+    source.close()
+PY
+chmod 0600 "$tmp_db"
+mv -f "$tmp_db" "$staging_dir/$db_name"
+
+find "$staging_dir" -type d -exec chmod 0700 {} +
+find "$staging_dir" -type f -exec chmod 0600 {} +
+
+echo "vpn-gateway backup complete: $staging_dir"

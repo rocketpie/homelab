@@ -36,6 +36,7 @@ new help page with common issues to search for
 # docs
 - rename context -> docs
 - move public-gateway-setup.md #Bootstrap SSH Access -> netcup-vm-provisioning, vm ssh bootstrap, etc. (and only refer to it)
+- scan all other guides for named hosts (for example gateway1/gateway2) and remove them unless they are clearly examples; guides should explain the role or process regardless of host names
 
 # renaming:
     'kea' inventory role -> 'dhcp'
