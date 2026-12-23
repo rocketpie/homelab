@@ -12,8 +12,8 @@ add_autoupdate_allowed_origins:
 
 add_autoupdate_remove_unused_dependencies: true
 add_autoupdate_remove_unused_kernel_packages: true
-add_autoupdate_automatic_reboot: false
-add_autoupdate_automatic_reboot_time: "02:00"
+add_autoupdate_automatic_reboot: true
+add_autoupdate_automatic_reboot_time: "04:40"
 
 add_autoupdate_timers:
   - apt-daily.timer
