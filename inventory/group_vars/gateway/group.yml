@@ -35,7 +35,7 @@ add_website_backup_pull_host: "{{ ansible_host }}"
 # Preserve the CI publish key across playbook runs. Rotate it deliberately.
 add_website_publish_key_rotate: false
 
-# monitoring needs to resolve alerting channels when vpn is down. 
+# monitoring needs to resolve alerting channels when vpn is down.
 add_vpn_client_use_vpn_dns: false
 add_vpn_client_split_dns_domains:
   - "~vpn.lan"
