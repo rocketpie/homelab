@@ -50,6 +50,10 @@ export directory before the filesystem backup runs.
 The restore script restores in place with:
 `restic restore <snapshot> --target / --include <path>`
 
+App-specific restore wrappers should build on this helper using the staged
+verify-confirm-replace flow described in
+[`context/llm/authoring-restore-scripts.md`](../llm/authoring-restore-scripts.md).
+
 By default, `restic-restore-<name>` launches the restore in the background with
 `nohup` so it keeps running if the SSH session disconnects. Output is written
 under `add_restic_client_restore_log_dir`, which defaults to
