@@ -6,25 +6,39 @@
 - warn when vault files do not contain all required host template items (yaml schema?)
 
 # gateway1 re-setup prod
-- backup monitoring on gateway1-agent
-- backup websites on gateway1-agent
-- backup vpn on gateway2
-- remove restic1 vault data (gateway1)
-- update restic1 users and retention
-- re-setup gateway1
-- restore vpn
-- restore monitoring
-- activate backup timers on gateway1
-- switch vpn dns to gatway1
-- reconnect dns, dockerhost2, james, restic1
-- deploy websites (restore backup)
-- test / validate
-- re-setup gateway2-agent
+[x] backup websites on gateway1-agent
+[x] backup monitoring on gateway1-agent
+[x] backup vpn on gateway2
+[x] move restic1 vault data (gateway1 -> gateway)
+[x] update restic1 users and retention
+[x] re-setup gateway1
+[x] restore vpn (scp to /opt/vpn-gateway/wg-easy/wg-easy.db)
+[x] restore monitoring
+[x] activate backup timers on gateway1
+[x] switch vpn dns to gatway1
+[x] reconnect dns, dockerhost2, james, restic1
+[x] deploy websites (restore backup)
+[x] test / validate
+[x] re-setup gateway2-agent
+
+
+- root@v22017022792944432:~# ./monitoring-restore
+Missing live Kuma database: /opt/monitoring/data/kuma/kuma.db
+> That error is from the safety guard at the top of monitoring-restore; it aborts before replacing anything. The restored snapshot in /opt/monitoring/backup is still intact, and live data has not been changed.
+  why would restore require a live database present? 
+  it should confirm live will be discarded and the backup restored, and then go.
 
 
 # SSH Warning
-/opt/ansible/venv/lib/python3.12/site-packages/ansible/_internal/_ssh/_ssh_agent.py:18: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+- /opt/ansible/venv/lib/python3.12/site-packages/ansible/_internal/_ssh/_ssh_agent.py:18: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
   from cryptography.hazmat.primitives.asymmetric.dsa import (
+
+- can we put the keygen / keyscan dance into ssh-connect?
+  ssh-keygen -R <IP>; ssh-keyscan -H <IP> >> ~/.ssh/known_hosts
+  put out an error, and point to -ResetTrust or sth.
+  then ssh-connect <host> -ResetTrust to reset
+
+
 
 # VPN
 - Restart the WireGuard client service (`wg-quick@co3d`) daily at 05:00 on every host managed by `add_vpn_client`, via a systemd timer in the role. The periodic restart should help mitigate required client restarts on VPN gateway update.
@@ -37,6 +51,89 @@
 - monitoring exposure: no lan → public; lan + vpn.lan → vpn; lan only → internal. 
   relies on public gateways not having a LAN address.
   => we could add publich (incl. co3d.eu) network ips, derive exposure and update the public dns using that.
+
+- remove the initial key requirement when setting up vpn without a database. the error during deploy is unnecessary.
+  generate one on the host, put it in a file. 
+  chances are vpn is going to be restored and the generated init pw discarded.
+
+
+
+- the old inventoy vpn.lan: 10.13.0.3 ip was wrong, an error popped up:
+---
+TASK [add_vpn_client : Validate VPN client inputs] ******************************************************************************************************************************************************
+[ERROR]: Task failed: Action failed: add_vpn_client requires an Ubuntu host and a vaulted WireGuard client config with [Interface], [Peer], and an IPv4 Address entry that matches add_vpn_client_overlay_ipv4.
+Origin: /workspaces/homelab/playbooks/roles/add_vpn_client/tasks/main.yml:5:7
+
+3   when: add_vpn_client_enabled | bool
+4   block:
+5     - name: Validate VPN client inputs
+        ^ column 7
+
+fatal: [gateway1]: FAILED! => {
+    "assertion": "add_vpn_client_config_overlay_ipv4 == (add_vpn_client_overlay_ipv4 | string | trim)",
+    "changed": false,
+    "evaluated_to": false,
+    "msg": "add_vpn_client requires an Ubuntu host and a vaulted WireGuard client config with [Interface], [Peer], and an IPv4 Address entry that matches add_vpn_client_overlay_ipv4."
+}
+---
+background: i've set up two vpn clients in wg-easy for each host. 
+one -agent and one -prod. they have different ips. 
+which one is set up depends on the active environment, when the host was installed.
+i want to keep this scheme - can we prevent having to change inventory? add both?
+
+
+
+
+# Deprecation warning
+TASK [add_website : Record rootless runtime IDs] ********************************************************************************************************************************
+[WARNING]: Deprecation warnings can be disabled by setting `deprecation_warnings=False` in ansible.cfg.
+[DEPRECATION WARNING]: INJECT_FACTS_AS_VARS default to `True` is deprecated, top-level facts will not be auto injected after the change. This feature will be removed from ansible-core version 2.24.
+Origin: /workspaces/homelab/playbooks/roles/add_website/tasks/main.yml:68:30
+
+66     add_website_runtime_gid: >-
+67       {{ getent_passwd[add_website_runtime_user][2] }}
+68     add_website_runtime_dir: >-
+                                ^ column 30
+
+Use `ansible_facts["fact_name"]` (no `ansible_` prefix) instead.
+
+[DEPRECATION WARNING]: INJECT_FACTS_AS_VARS default to `True` is deprecated, top-level facts will not be auto injected after the change. This feature will be removed from ansible-core version 2.24.
+Origin: /workspaces/homelab/playbooks/roles/add_website/tasks/main.yml:66:30
+
+64     add_website_runtime_uid: >-
+65       {{ getent_passwd[add_website_runtime_user][1] }}
+66     add_website_runtime_gid: >-
+                                ^ column 30
+
+Use `ansible_facts["fact_name"]` (no `ansible_` prefix) instead.
+
+[DEPRECATION WARNING]: INJECT_FACTS_AS_VARS default to `True` is deprecated, top-level facts will not be auto injected after the change. This feature will be removed from ansible-core version 2.24.
+Origin: /workspaces/homelab/playbooks/roles/add_website/tasks/main.yml:64:30
+
+62 - name: Record rootless runtime IDs
+63   ansible.builtin.set_fact:
+64     add_website_runtime_uid: >-
+                                ^ column 30
+
+Use `ansible_facts["fact_name"]` (no `ansible_` prefix) instead.
+
+
+
+
+
+
+# backup init.
+Initialize the repository from gateway1 using the client env file:
+
+set -a
+. /etc/restic-client/repos.d/vpn-gateway.env
+set +a
+
+restic init
+
+
+
+
 
 # long-term docker image update strategy?
 - go
