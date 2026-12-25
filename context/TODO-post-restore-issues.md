@@ -121,59 +121,36 @@ configured initial password is discarded.
   `tests/verify-public-gateway-config.ps1` to drop the password template
   entry.
 
-## Dual `-agent` and `-prod` VPN clients
+## Dedicated `-agent` hosts
 
-Each host has two wg-easy client profiles with different overlay IPs:
-
-- one `-agent` client;
-- one `-prod` client.
-
-Which client is configured depends on the active environment when the host was
-installed. Because inventory only has one `network.vpn.lan` address, switching
-environments requires editing tracked inventory or `add_vpn_client` fails:
-
-```text
-[ERROR]: Task failed: Action failed: add_vpn_client requires an Ubuntu host and a vaulted WireGuard client config with [Interface], [Peer], and an IPv4 Address entry that matches add_vpn_client_overlay_ipv4.
-```
+The Agent environment is for playbook development and testing. It cannot update
+DNS, and each host only needs one active WireGuard client profile. Use a
+dedicated `-agent` host instead of configuring multiple profiles on one host.
 
 ### Proposal
 
-Make the active environment an explicit Ansible input and store both overlay
-addresses in inventory:
+- Use a dedicated `-agent` host as the test target for each host role that needs
+  agentic development, for example `gateway-agent` (and `dockerhost-agent` when
+  needed). Regular `gateway1` and `gateway2` remain PROD hosts with one fixed VPN
+  profile and a scalar `network['vpn.lan']`.
+- Gateway VPN client cleanup:
+  - add the `gateway-agent` host when it is provisioned;
+  - rename the wg-easy client `gateway1-agent` to `gateway-agent`;
+  - drop the `gateway2-agent` client;
+  - update `inventory/group_vars/all/dns.yml` so `gateway-agent.vpn.lan`
+    replaces the misspelled `gatway1-agent.vpn.lan`, and remove
+    `gatway2-agent.vpn.lan`.
+- Keep DNS static per host from its single `network['vpn.lan']`; one VPN
+  profile and one address per host.
+- Create `context/guides/agentic-playbook-development.md` describing the
+  workflow:
+  1. Create an `-agent` host with its own single VPN client profile.
+  2. Build and run the install playbook against the `-agent` host in the Agent
+     environment until it is satisfactory.
+  3. Install the regular host in PROD using the same playbook.
 
-- Pass the active environment name from `run.ps1` using the state published in
-  `~/.homelab-active/homelab-environment.json` (for example as
-  `homelab_environment`).
-- Add a per-host non-secret address map separate from the scalar `network` map
-  so existing loops do not break:
-
-  ```yaml
-  network:
-    lan: 192.168.178.194
-    vpn.lan: 10.13.0.16
-  vpn_lan_addresses:
-    prod: 10.13.0.16
-    agent: 10.13.0.3
-  ```
-
-- Add a resolved per-host variable such as `homelab_vpn_ipv4` that selects the
-  active environment's address, falling back to `network['vpn.lan']` when no
-  map entry exists.
-- Replace `network['vpn.lan']` consumers with the resolved value:
-  - `add_vpn_client`
-  - `add_host_monitoring`
-  - `add_restic_monitoring`
-  - `add_monitoring` inventory exposure
-  - `add_unbound` validation and DNS generation where appropriate
-- Keep the vaulted client config per environment; `add_vpn_client` validates it
-  against the active environment's resolved IP.
-- While touching the DNS records, review the existing `gatway1-agent` /
-  `gatway2-agent` typo entries in `inventory/group_vars/all/dns.yml`.
-
-Open decision: should inventory-derived `host.vpn.lan` DNS records and service
-bindings follow the active environment, or should `vpn.lan` remain the prod
-address while agent hosts use only their `-agent` names? Following the active
-environment is preferred so services bind the interface that actually exists.
+Whether/when `gateway-agent` is actually provisioned remains a separate ops
+task.
 
 ## Deprecated top-level Ansible facts
 
@@ -209,47 +186,18 @@ manually.
 
 ### Proposal
 
-- Add an opt-in per-repository option such as `init_if_missing: false` in
-  `add_restic_client_repositories`.
+- Add a one-off `--init-if-missing` parameter to the generated
+  `restic-backup-<name>` helper instead of a per-repository inventory option.
 - In the generated backup script, check whether the repository has a config
-  before running the pre-command and backup; when it is missing and the option
-  is enabled, run `restic init` first.
-- Add a generated `restic-init-<name>` admin script for explicit initialization.
-- Document the behavior in the new “adding a client repo” guide and set the
-  option for new repositories that should initialize automatically.
+  before running the pre-command and backup; fail before the pre-command when
+  the repository is missing, or run `restic init` first when
+  `--init-if-missing` is passed.
+- Document the behavior in the restic client guide and the new “adding a client
+  repo” guide.
 - Carry the same behavior into the planned unified PowerShell/Linux restic
   client refactor.
 
-Open decision: keep initialization opt-in to avoid silently creating a
-repository at a mistyped path, or make automatic initialization the default for
-new client repositories?
+Decision: keep initialization explicit per invocation to avoid silently
+creating a repository at a mistyped path, without requiring inventory edits and
+playbook re-runs.
 
-## Related restic retention follow-ups
-
-Observed while recovering `gateway1`:
-
-- `restic-retention.service` failed because `lc3win/d` was locked by a
-  concurrent backup from the Windows host. `forget --prune` requires an
-  exclusive lock.
-  - Add `--retry-lock <duration>` (configurable, e.g. `15m`) to the retention
-    `restic` invocation and/or move the retention timer outside client backup
-    windows.
-- Every repository logs:
-
-  ```text
-  unable to open cache: mkdir /home/archivar: permission denied
-  ```
-
-  `restic-retention.service` runs as `archivar` with `ProtectHome=true`, while
-  restic defaults its cache to `/home/archivar/.cache/restic`.
-  - Add systemd `CacheDirectory=restic-retention` and
-    `Environment=RESTIC_CACHE_DIR=/var/cache/restic-retention`, or pass
-    `--no-cache` in the retention script.
-
-## Decisions to confirm
-
-1. Restic first-run init: opt-in per repository or automatic by default?
-2. VPN dual profiles: should active-environment resolution drive all `vpn.lan`
-   bindings and DNS, as proposed?
-3. Restore wrappers: one confirmation after staging restore (recommended), or
-   separate restore and replace confirmations?
