@@ -5,6 +5,8 @@ add_vpn_gateway_wg_easy_data_dir: "{{ add_vpn_gateway_project_dir }}/wg-easy"
 add_vpn_gateway_backup_dir: "{{ add_vpn_gateway_project_dir }}/backup"
 add_vpn_gateway_owner: root
 add_vpn_gateway_group: root
+add_vpn_gateway_data_dir_mode: "0750"
+add_vpn_gateway_data_file_mode: "0600"
 
 add_vpn_gateway_packages:
   - python3-minimal

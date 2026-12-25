@@ -27,6 +27,13 @@ PY
 chmod 0600 "$tmp_db"
 mv -f "$tmp_db" "$staging_dir/$db_name"
 
+# SQLite sidecars are not part of the consistent backup. Remove any stale
+# copies left in staging from older snapshots or manual operations.
+rm -f \
+  "$staging_dir/${db_name}-wal" \
+  "$staging_dir/${db_name}-shm" \
+  "$staging_dir/${db_name}-journal"
+
 find "$staging_dir" -type d -exec chmod 0700 {} +
 find "$staging_dir" -type f -exec chmod 0600 {} +
 

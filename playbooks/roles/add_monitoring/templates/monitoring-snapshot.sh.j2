@@ -41,6 +41,16 @@ if [[ -f "$app_live_dir/$app_db_name" ]]; then
   mv -f "$tmp_app_db" "$staging_dir/app/$app_db_name"
 fi
 
+# SQLite sidecars are not part of the consistent backup. Remove any stale
+# copies left in staging from older snapshots or manual operations.
+rm -f \
+  "$staging_dir/${db_name}-wal" \
+  "$staging_dir/${db_name}-shm" \
+  "$staging_dir/${db_name}-journal" \
+  "$staging_dir/app/${app_db_name}-wal" \
+  "$staging_dir/app/${app_db_name}-shm" \
+  "$staging_dir/app/${app_db_name}-journal"
+
 if [[ -d "$live_dir/docker-tls" ]]; then
   rsync -a --delete "$live_dir/docker-tls/" "$staging_dir/docker-tls/"
 fi

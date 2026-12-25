@@ -5,6 +5,9 @@ live_dir={{ add_vpn_gateway_wg_easy_data_dir | quote }}
 staging_dir={{ add_vpn_gateway_backup_dir | quote }}
 project_dir={{ add_vpn_gateway_project_dir | quote }}
 db_name={{ add_vpn_gateway_wg_easy_db_name | quote }}
+vpn_owner={{ (add_vpn_gateway_owner ~ ':' ~ add_vpn_gateway_group) | string | quote }}
+vpn_dir_mode={{ add_vpn_gateway_data_dir_mode | quote }}
+vpn_file_mode={{ add_vpn_gateway_data_file_mode | quote }}
 restore_script=/usr/local/bin/restic-restore-vpn-gateway
 
 if [[ ! -x "$restore_script" ]]; then
@@ -13,32 +16,45 @@ if [[ ! -x "$restore_script" ]]; then
   exit 1
 fi
 
-if [[ ! -f "$live_dir/$db_name" ]]; then
-  echo "Missing live wg-easy database: $live_dir/$db_name" >&2
-  exit 1
-fi
-
-echo "This restores the vpn-gateway restic snapshot into $staging_dir,"
-echo "then replaces the live wg-easy data with it."
+echo "This restores the vpn-gateway restic snapshot into the staging directory:"
+echo "  $staging_dir"
+echo "Live data is not changed until you confirm."
 echo
 
-"$restore_script" --foreground latest
+"$restore_script" --foreground --yes latest
+
+rm -f \
+  "$staging_dir/${db_name}-wal" \
+  "$staging_dir/${db_name}-shm" \
+  "$staging_dir/${db_name}-journal"
 
 if [[ ! -s "$staging_dir/$db_name" ]]; then
-  echo "Restore did not produce a usable database: $staging_dir/$db_name" >&2
+  echo "Restore did not produce a usable wg-easy database: $staging_dir/$db_name" >&2
   exit 1
 fi
 
-live_owner="$(stat -c '%u:%g' "$live_dir/$db_name")"
+echo "Staged restore verified:"
+echo "  $staging_dir/$db_name"
+echo
+echo "Continuing will stop wg-easy and replace live wg-easy data at:"
+echo "  $live_dir (owner $vpn_owner)"
+echo "with the restored snapshot, then restart wg-easy."
+read -r -p "Replace live data with the restored snapshot? [y/N] " confirm
+
+if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
+  echo "Restore cancelled; live data was not changed."
+  exit 1
+fi
 
 trap 'echo "Restore failed after stopping wg-easy. Service remains stopped." >&2' ERR
 
 cd "$project_dir"
 docker compose stop wg-easy
+install -d -m "$vpn_dir_mode" "$live_dir"
 rsync -a --delete "$staging_dir/" "$live_dir/"
-chown -R "$live_owner" "$live_dir/"
-find "$live_dir" -type d -exec chmod 0750 {} +
-find "$live_dir" -type f -exec chmod 0600 {} +
+chown -R "$vpn_owner" "$live_dir/"
+find "$live_dir" -type d -exec chmod "$vpn_dir_mode" {} +
+find "$live_dir" -type f -exec chmod "$vpn_file_mode" {} +
 docker compose start wg-easy
 
 trap - ERR

@@ -47,12 +47,21 @@ If needed, a repository can also run one `backup_pre_command` before `restic
 backup`. This is useful for applications like Paperless that need to refresh an
 export directory before the filesystem backup runs.
 
-The restore script restores in place with:
+The restore script restores with:
 `restic restore <snapshot> --target / --include <path>`
 
-App-specific restore wrappers should build on this helper using the staged
+It prints the configured restore target path (`RESTIC_RESTORE_PATH`) and
+prompts before writing. The helper itself does not delete existing files, so
+app-specific restore wrappers should build on it using the staged
 verify-confirm-replace flow described in
-[`context/llm/authoring-restore-scripts.md`](../llm/authoring-restore-scripts.md).
+[`context/llm/authoring-restore-scripts.md`](../llm/authoring-restore-scripts.md):
+point the repository at a staging path, invoke the helper with
+`--foreground --yes <snapshot>`, verify the staged data, then prompt once and
+own the live service stop, replace, ownership/permission fix, and restart.
+
+Use `--yes` to skip the helper's confirmation prompt in non-interactive mode.
+It is intended for wrappers that show their own confirmation or call the helper
+from automation.
 
 By default, `restic-restore-<name>` launches the restore in the background with
 `nohup` so it keeps running if the SSH session disconnects. Output is written
@@ -73,6 +82,7 @@ restic-restore-paperless
 restic-restore-paperless latest
 restic-restore-paperless 7c9c4f15
 restic-restore-paperless --foreground latest
+restic-restore-paperless --foreground --yes latest
 ```
 
 Example pre-backup hook:

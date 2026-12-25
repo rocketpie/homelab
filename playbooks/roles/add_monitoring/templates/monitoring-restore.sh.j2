@@ -7,6 +7,12 @@ staging_dir={{ add_monitoring_backup_dir | quote }}
 project_dir={{ add_monitoring_project_dir | quote }}
 db_name={{ add_monitoring_kuma_db_name | quote }}
 app_db_name={{ add_monitoring_app_db_name | quote }}
+kuma_owner={{ (add_monitoring_owner ~ ':' ~ add_monitoring_group) | string | quote }}
+kuma_dir_mode={{ add_monitoring_data_dir_mode | quote }}
+kuma_file_mode={{ add_monitoring_data_file_mode | quote }}
+app_owner={{ (add_monitoring_app_data_uid ~ ':' ~ add_monitoring_app_data_gid) | string | quote }}
+app_dir_mode={{ add_monitoring_app_data_dir_mode | quote }}
+app_file_mode={{ add_monitoring_app_data_file_mode | quote }}
 restore_script=/usr/local/bin/restic-restore-monitoring
 
 if [[ ! -x "$restore_script" ]]; then
@@ -15,19 +21,23 @@ if [[ ! -x "$restore_script" ]]; then
   exit 1
 fi
 
-if [[ ! -f "$live_dir/$db_name" ]]; then
-  echo "Missing live Kuma database: $live_dir/$db_name" >&2
-  exit 1
-fi
-
-echo "This restores the monitoring restic snapshot into $staging_dir,"
-echo "then replaces the live Kuma and app data with it."
+echo "This restores the monitoring restic snapshot into the staging directory:"
+echo "  $staging_dir"
+echo "Live data is not changed until you confirm."
 echo
 
-"$restore_script" --foreground latest
+"$restore_script" --foreground --yes latest
+
+rm -f \
+  "$staging_dir/${db_name}-wal" \
+  "$staging_dir/${db_name}-shm" \
+  "$staging_dir/${db_name}-journal" \
+  "$staging_dir/app/${app_db_name}-wal" \
+  "$staging_dir/app/${app_db_name}-shm" \
+  "$staging_dir/app/${app_db_name}-journal"
 
 if [[ ! -s "$staging_dir/$db_name" ]]; then
-  echo "Restore did not produce a usable database: $staging_dir/$db_name" >&2
+  echo "Restore did not produce a usable Kuma database: $staging_dir/$db_name" >&2
   exit 1
 fi
 
@@ -36,26 +46,40 @@ if [[ -s "$staging_dir/app/$app_db_name" ]]; then
   restore_app=true
 fi
 
-live_owner="$(stat -c '%u:%g' "$live_dir/$db_name")"
-app_live_owner="10001:10001"
-if [[ -f "$app_live_dir/$app_db_name" ]]; then
-  app_live_owner="$(stat -c '%u:%g' "$app_live_dir/$app_db_name")"
+echo "Staged restore verified:"
+echo "  $staging_dir/$db_name"
+if [[ "$restore_app" == true ]]; then
+  echo "  $staging_dir/app/$app_db_name"
+fi
+echo
+echo "Continuing will stop Kuma and rackview and replace live data at:"
+echo "  $live_dir (owner $kuma_owner)"
+if [[ "$restore_app" == true ]]; then
+  echo "  $app_live_dir (owner $app_owner)"
+fi
+echo "with the restored snapshot, then restart both services."
+read -r -p "Replace live data with the restored snapshot? [y/N] " confirm
+
+if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
+  echo "Restore cancelled; live data was not changed."
+  exit 1
 fi
 
 trap 'echo "Restore failed after stopping Kuma and app. Services remain stopped." >&2' ERR
 
 cd "$project_dir"
 docker compose stop kuma app
+install -d -m "$kuma_dir_mode" "$live_dir"
 rsync -a --delete --exclude '/app/' "$staging_dir/" "$live_dir/"
-chown -R "$live_owner" "$live_dir/"
-find "$live_dir" -type d -exec chmod 0750 {} +
-find "$live_dir" -type f -exec chmod 0600 {} +
+chown -R "$kuma_owner" "$live_dir/"
+find "$live_dir" -type d -exec chmod "$kuma_dir_mode" {} +
+find "$live_dir" -type f -exec chmod "$kuma_file_mode" {} +
 if [[ "$restore_app" == true ]]; then
-  install -d -m 0750 "$app_live_dir"
+  install -d -m "$app_dir_mode" "$app_live_dir"
   rsync -a --delete "$staging_dir/app/" "$app_live_dir/"
-  chown -R "$app_live_owner" "$app_live_dir"
-  find "$app_live_dir" -type d -exec chmod 0750 {} +
-  find "$app_live_dir" -type f -exec chmod 0600 {} +
+  chown -R "$app_owner" "$app_live_dir"
+  find "$app_live_dir" -type d -exec chmod "$app_dir_mode" {} +
+  find "$app_live_dir" -type f -exec chmod "$app_file_mode" {} +
 fi
 docker compose start kuma app
 

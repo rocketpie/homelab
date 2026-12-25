@@ -17,15 +17,17 @@ set +a
 
 SNAPSHOT="latest"
 RESTIC_RESTORE_FOREGROUND=0
+RESTIC_RESTORE_ASSUME_YES=0
 RESTIC_RESTORE_SNAPSHOT_SET=0
 RESTIC_RESTORE_EXTRA_ARGS=()
 
 print_usage() {
-  echo "Usage: $RESTIC_RESTORE_SCRIPT_NAME [--foreground] [snapshot] [-- restic-restore-args...]"
+  echo "Usage: $RESTIC_RESTORE_SCRIPT_NAME [--foreground] [--yes] [snapshot] [-- restic-restore-args...]"
   echo
   echo "Runs a restore for $RESTIC_RESTORE_PATH."
   echo "Default mode launches the restore in the background with nohup."
   echo "Use --foreground to keep the restore attached to the current terminal."
+  echo "Use --yes to skip the restore confirmation prompt."
 }
 
 while [[ $# -gt 0 ]]; do
@@ -36,6 +38,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --background)
       RESTIC_RESTORE_FOREGROUND=0
+      shift
+      ;;
+    --yes)
+      RESTIC_RESTORE_ASSUME_YES=1
       shift
       ;;
     -h|--help)
@@ -81,13 +87,16 @@ echo "Snapshot: $SNAPSHOT"
 echo "Mode: $([[ "$RESTIC_RESTORE_FOREGROUND" == "1" ]] && echo "Foreground" || echo "Background")"
 echo "Command: restic restore $SNAPSHOT --target / --include $RESTIC_RESTORE_PATH"
 echo
-echo "This restores files back into the live target path."
+echo "This restores the snapshot into the configured restore target path:"
+echo "  $RESTIC_RESTORE_PATH"
 echo
-read -r -p "Continue? [y/N] " RESTIC_RESTORE_CONFIRM
+if [[ "$RESTIC_RESTORE_ASSUME_YES" != "1" ]]; then
+  read -r -p "Continue? [y/N] " RESTIC_RESTORE_CONFIRM
 
-if [[ ! "$RESTIC_RESTORE_CONFIRM" =~ ^[Yy]$ ]]; then
-  echo "Restore cancelled."
-  exit 1
+  if [[ ! "$RESTIC_RESTORE_CONFIRM" =~ ^[Yy]$ ]]; then
+    echo "Restore cancelled."
+    exit 1
+  fi
 fi
 
 

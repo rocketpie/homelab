@@ -154,6 +154,15 @@ second error:
 Error: /usr/lib/postgresql/14/bin/psql non-zero exit code (3)
 ERROR:  DROP DATABASE cannot run inside a transaction block
 
+- immich and paperless only have the generic restic-restore-<name> helper; 
+  there are no app-specific immich-restore / paperless-restore wrappers in the repo
+  Paperless restores /media/paperless-data/export directly with restic-restore-paperless. 
+  Recovery is then the manual export/import procedure in context/guides/paperless-recovery.md, not a live-service wrapper.
+  
+  Immich restores /media/immich-data/library directly with restic-restore-immich; its PostgreSQL data is not part of restic.  
+
+  add app-specific restore wrappers for them — particularly Immich, since its library is live data consumed by the running stack.
+
 
 # User updates
     - set-vm-user.yml 

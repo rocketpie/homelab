@@ -10,6 +10,8 @@ add_monitoring_app_db_name: app.db
 add_monitoring_backup_dir: "{{ add_monitoring_project_dir }}/backup"
 add_monitoring_owner: root
 add_monitoring_group: root
+add_monitoring_data_dir_mode: "0750"
+add_monitoring_data_file_mode: "0600"
 
 # Every monitoring host publishes the same declared inventory. There is no
 # separate declaration file: the exporter reads the inventory, host metadata,
@@ -29,6 +31,8 @@ add_monitoring_app_listen_host: 127.0.0.1
 add_monitoring_app_listen_port: 3002
 add_monitoring_app_data_uid: 10001
 add_monitoring_app_data_gid: 10001
+add_monitoring_app_data_dir_mode: "0750"
+add_monitoring_app_data_file_mode: "0600"
 
 add_monitoring_packages:
   - python3-minimal

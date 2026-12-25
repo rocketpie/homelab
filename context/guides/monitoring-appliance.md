@@ -137,7 +137,9 @@ copy to `/opt/monitoring/backup`:
 - `docker-tls/`
 - `db-config.json`
 
-Uploads, screenshots, and regenerated JSON snapshots are not backed up.
+Stale SQLite sidecars (`-wal`, `-shm`, `-journal`) are removed from staging so
+they cannot leak into a later snapshot. Uploads, screenshots, and regenerated
+JSON snapshots are not backed up.
 
 The restic client backs up that staging path to the `monitoring` repository on
 `restic1`:
@@ -146,9 +148,21 @@ The restic client backs up that staging path to the `monitoring` repository on
 rest:http://<gateway>:<password>@backup.vpn.lan:8000/gateway/monitoring
 ```
 
-`restic-restore-monitoring` restores the staging copy. `monitoring-restore`
-wraps it, stops Kuma and rackview, copies the restored staging data into the
-live directories with the container's ownership, removes stale WAL files, and
-starts both services again.
+`restic-restore-monitoring` restores the snapshot into the staging path
+`/opt/monitoring/backup`; it does not touch live data. `monitoring-restore`
+wraps it with a staged verify-confirm-replace flow:
+
+1. Run `restic-restore-monitoring --foreground --yes latest` so the wrapper owns
+   the single confirmation prompt. The restore does not require a live Kuma
+   database, so it works on a fresh host.
+2. Remove stale SQLite sidecars from staging and verify that `kuma.db` exists
+   and is non-empty. A missing or empty staged database aborts before services
+   stop.
+3. Prompt once, naming the staging path and the live Kuma and rackview paths
+   that will be replaced. Declining leaves live data and services untouched.
+4. On confirmation, stop Kuma and rackview, sync staging to live with
+   `rsync -a --delete`, apply fixed ownership (`root:root` for Kuma and the
+   rackview data UID/GID, `10001:10001`, for app data) and permissions, and
+   start both services again.
 
 Run `restic-backup-monitoring` manually and confirm the snapshot exists before leaving the timer enabled.

@@ -19,51 +19,6 @@
 Issues and proposals collected during the `gateway1` re-setup and restore
 workflow. These are operational fixes discovered after the recovery run.
 
-## Monitoring restore rejects a fresh host
-
-`monitoring-restore` failed with:
-
-```text
-Missing live Kuma database: /opt/monitoring/data/kuma/kuma.db
-```
-
-The error came from the safety guard in
-`playbooks/roles/add_monitoring/templates/monitoring-restore.sh.j2`. A fresh
-gateway has no live `kuma.db` yet, so the guard blocks a recovery that is
-supposed to create the live data from the snapshot.
-
-The same pattern exists in
-`playbooks/roles/add_vpn_gateway/templates/vpn-gateway-restore.sh.j2` for
-`/opt/vpn-gateway/wg-easy/wg-easy.db`.
-
-Additionally, `restic-restore-<name>` prompts that it restores into the live
-target path, but actually restores only the staging path. The wrappers are what
-replace live data afterwards.
-
-### Proposal
-
-Apply the general pattern in
-[`context/llm/authoring-restore-scripts.md`](llm/authoring-restore-scripts.md):
-
-- Remove the live-database existence guard from both restore wrappers.
-- Restore into the staging directory first, without touching live data.
-- Verify the staged database exists and is non-empty.
-- Prompt once with an accurate warning that the live Kuma/rackview or wg-easy
-  data will be replaced with the restored snapshot.
-- On confirmation: stop the containers, sync staging to live,
-  fix ownership and permissions, and start the containers.
-- Use fixed per-project ownership and permissions from role defaults: 
-  `root:root` for Kuma and wg-easy, and `add_monitoring_app_data_uid`/`add_monitoring_app_data_gid`
-  (`10001:10001`) for the rackview app data.
-- On cancellation, leave live data untouched.
-- Update `monitoring-snapshot` and `vpn-gateway-backup` so staging does not
-  retain stale SQLite sidecars (`-wal`, `-shm`, `-journal`).
-- Add a non-interactive option to the shared restore helper so the wrapper owns
-  the single live-replacement confirmation instead of showing two prompts.
-- After implementation, update `context/guides/monitoring-appliance.md` and
-  `context/guides/restic-client-role.md` to describe the staged
-  verify-confirm-replace flow.
-
 ## SSH host-key reset in `ssh-connect`
 
 Reinstalled hosts leave stale host keys in `~/.ssh/known_hosts`, which currently
