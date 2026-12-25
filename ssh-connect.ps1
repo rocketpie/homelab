@@ -4,6 +4,7 @@
 [CmdletBinding(DefaultParameterSetName = "Help")]
 param(
     [Parameter(ParameterSetName = "Connect", Position = 0, Mandatory = $true)]
+    [Parameter(ParameterSetName = "ResetTrust", Position = 0, Mandatory = $true)]
     [ArgumentCompleter({
             param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameters)
 
@@ -57,6 +58,9 @@ param(
         })]
     [string]$HostName,
 
+    [Parameter(ParameterSetName = "ResetTrust", Mandatory = $true)]
+    [switch]$ResetTrust,
+
     [Parameter(ParameterSetName = "Help")]
     [switch]$Help,
 
@@ -73,6 +77,7 @@ Set-Variable -Scope Script -Name 'activeEnvironmentStatePath' -Value (Join-Path 
 function Write-Help {
     Write-Host "Usage:"
     Write-Host "  ./ssh-connect.ps1 <host> [ssh arguments...]"
+    Write-Host "  ./ssh-connect.ps1 <host> -ResetTrust"
     Write-Host "  ./ssh-connect.ps1 -Help"
     Write-Host ""
     Write-Host "Connects to an inventory host using the active environment's SSH agent."
@@ -82,6 +87,10 @@ function Write-Help {
     Write-Host "  <host>             Inventory host name, e.g. gateway1 (tab-completion lists them)"
     Write-Host "  [ssh arguments]    Passed to ssh unchanged, e.g. a remote command or -A"
     Write-Host ""
+    Write-Host "Options:"
+    Write-Host "  -ResetTrust        Reset the stored SSH host key for the inventory host and exit"
+    Write-Host ""
+    Write-Host "Reset the stored key with './ssh-connect.ps1 <host> -ResetTrust' (no active environment needed)."
     Write-Host "Activate an environment on the container host first:"
     Write-Host "  pwsh Set-Environment.ps1 -Environment <name>"
 }
@@ -90,6 +99,9 @@ function Main {
     switch ($PSCmdlet.ParameterSetName) {
         "Connect" {
             Invoke-Ssh -Name $HostName -Arguments $SshArguments
+        }
+        "ResetTrust" {
+            Reset-SshTrust -Name $HostName -Address (Get-InventoryHostAddress $HostName)
         }
         default {
             Write-Help
@@ -184,6 +196,27 @@ function Get-InventoryHostNames {
     return $names.ToArray()
 }
 
+function Get-InventoryHostAddress([string]$Name) {
+    $lines = @(Get-Content -LiteralPath (Join-Path $repoRoot "inventory/hosts.yml"))
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -notmatch ('^(\s+)' + [regex]::Escape($Name) + ':\s*$')) {
+            continue
+        }
+        $indent = $Matches[1].Length
+        for ($j = $i + 1; $j -lt $lines.Count; $j++) {
+            $trimmed = $lines[$j].Trim()
+            if ($trimmed.Length -gt 0 -and ($lines[$j].Length - $lines[$j].TrimStart().Length) -le $indent) {
+                break
+            }
+            if ($trimmed -match '^ansible_host:\s*(.+?)\s*$') {
+                return $Matches[1].Trim('"', "'")
+            }
+        }
+        break
+    }
+    return $Name
+}
+
 function Get-InventoryHostInfo([string]$Name, [string]$VaultPasswordFile) {
     Require-Command "ansible-inventory"
 
@@ -226,6 +259,49 @@ function Get-ObjectProperty($Object, [string]$Name) {
     return $property.Value
 }
 
+function Reset-SshTrust([string]$Name, [string]$Address) {
+    Require-Command "ssh-keygen"
+    Require-Command "ssh-keyscan"
+
+    $knownHosts = Join-Path $HOME ".ssh/known_hosts"
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $knownHosts) | Out-Null
+    if (-not (Test-Path -LiteralPath $knownHosts)) {
+        New-Item -ItemType File -Path $knownHosts | Out-Null
+    }
+
+    Write-Host "Resetting SSH host key for $Name ($Address)"
+    & ssh-keygen -R $Address -f $knownHosts | Out-Host
+    $keys = @(& ssh-keyscan -H -T 5 $Address)
+    if ($LASTEXITCODE -ne 0 -or $keys.Count -eq 0) {
+        throw "ssh-keyscan failed for $Address"
+    }
+    $keys | Add-Content -LiteralPath $knownHosts
+    & chmod 600 $knownHosts
+    Write-Host "Added SSH host key for $Address"
+}
+
+function Invoke-SshClient([string[]]$Arguments) {
+    $startInfo = [System.Diagnostics.ProcessStartInfo]::new("ssh")
+    $startInfo.UseShellExecute = $false
+    $startInfo.RedirectStandardError = $true
+    foreach ($argument in $Arguments) {
+        $startInfo.ArgumentList.Add($argument)
+    }
+
+    $process = [System.Diagnostics.Process]::Start($startInfo)
+    $stderrLines = [System.Collections.Generic.List[string]]::new()
+    while ($null -ne ($line = $process.StandardError.ReadLine())) {
+        $stderrLines.Add($line)
+        [Console]::Error.WriteLine($line)
+    }
+    $process.WaitForExit()
+
+    return [pscustomobject]@{
+        ExitCode      = $process.ExitCode
+        StandardError = ($stderrLines -join "`n")
+    }
+}
+
 function Invoke-Ssh([string]$Name, [string[]]$Arguments) {
     Require-Command "ssh"
 
@@ -263,15 +339,21 @@ function Invoke-Ssh([string]$Name, [string[]]$Arguments) {
     }
 
     Write-Host "Connecting to $Name as $user@$address"
-    & ssh @sshArguments
-    if ($LASTEXITCODE -ne 0) {
-        exit $LASTEXITCODE
+    $result = Invoke-SshClient -Arguments $sshArguments
+    if ($result.ExitCode -ne 0) {
+        if ($result.StandardError -match 'Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED') {
+            Write-Host ""
+            Write-Host "SSH host key verification failed for '$Name'."
+            Write-Host "Reset the stored key with: ./ssh-connect.ps1 $Name -ResetTrust"
+            Write-Host "Then reconnect with: ./ssh-connect.ps1 $Name"
+        }
+        exit $result.ExitCode
     }
 }
 
 function Require-Command([string]$Name) {
     if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
-        throw "Missing dependency: '$Name' not found on PATH. Run this script inside the dev container."
+        throw "Missing dependency: '$Name' not found on PATH."
     }
 }
 

@@ -19,38 +19,6 @@
 Issues and proposals collected during the `gateway1` re-setup and restore
 workflow. These are operational fixes discovered after the recovery run.
 
-## SSH host-key reset in `ssh-connect`
-
-Reinstalled hosts leave stale host keys in `~/.ssh/known_hosts`, which currently
-requires a manual dance:
-
-```bash
-ssh-keygen -R <IP>
-ssh-keyscan -H <IP> >> ~/.ssh/known_hosts
-```
-
-The Ansible failure is also hard to act on:
-
-```text
-Failed to connect to the host via ssh: ssh_askpass: exec(/usr/bin/ssh-askpass): No such file or directory Host key verification failed.
-```
-
-### Proposal
-
-- Add a `-ResetTrust` switch to `ssh-connect.ps1`.
-- Resolve the inventory address and port, then remove the old entry with
-  `ssh-keygen -R` and add the new key with `ssh-keyscan -H`.
-- Keep `-ResetTrust` in the wrapper and do not forward it to `ssh`.
-- Detect host-key verification failures and print a clear error pointing to:
-
-  ```text
-  ./ssh-connect.ps1 <host> -ResetTrust
-  ```
-
-- Add the host-key failure and `ssh-connect -ResetTrust` remedy to the new
-  guides/FAQ page.
-- remove the manual keygen/keyscan instructions in `context/guides/public-gateway-setup.md`
-
 ## VPN gateway initial password is generated
 
 `add_vpn_gateway` fails deployment when no `wg-easy.db` exists and

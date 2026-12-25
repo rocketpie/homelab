@@ -33,7 +33,6 @@
 
 # guides/FAQ
 new help page with common issues to search for 
-- eg. error message 'Failed to connect to the host via ssh: ssh_askpass: exec(/usr/bin/ssh-askpass): No such file or directory Host key verification failed.' -> remove / add ssh key to known hosts
 - make all playbooks work on VMs available via ssh, regardless of provisioning by the homelab proxmox, or a cloud provider.
     see eg. public-gateway-setup.md 
 
