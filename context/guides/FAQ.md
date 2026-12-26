@@ -30,3 +30,12 @@ There's also a convenience wrapper for this:
 ./ssh-connect.ps1 <host> -ResetTrust
 ```
 
+## Restart the VPN client
+
+After a VPN gateway update the WireGuard client on a host may need a restart:
+
+```bash
+sudo systemctl restart wg-quick@co3d
+```
+
+
