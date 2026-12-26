@@ -25,7 +25,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-Set-Variable -Scope Script -Name 'vaultPasswordScript' -Value (Join-Path $PSScriptRoot "vault_pass.ps1")
+Set-Variable -Scope Script -Name 'vaultPasswordScript' -Value (Join-Path $PSScriptRoot "tools/vault_pass.ps1")
 Set-Variable -Scope Script -Name 'vaultTempDirectory' -Value "/dev/shm"
 
 function Write-Help {
@@ -40,7 +40,7 @@ function Write-Help {
     Write-Host "Options:"
     Write-Host "  -Help                  Show this help (default)"
     Write-Host ""
-    Write-Host "Automatically uses the active environment's vault password from vault_pass.ps1."
+    Write-Host "Automatically uses the active environment's vault password from tools/vault_pass.ps1."
     Write-Host "Plaintext vault.yml files are encrypted with the active password before editing."
     Write-Host "ANSIBLE_LOCAL_TEMP and TMPDIR are set to /dev/shm so the editor's plaintext copy stays on tmpfs."
     Write-Host ""

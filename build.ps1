@@ -10,8 +10,8 @@ $ErrorActionPreference = "Stop"
 
 $ansiblePython = $env:ANSIBLE_PYTHON
 
-Set-Variable -Scope Script -Name 'vaultPasswordScript' -Value (Join-Path $PSScriptRoot "vault_pass.ps1")
-Set-Variable -Scope Script -Name 'vaultTemplateRendererScript' -Value (Join-Path $PSScriptRoot "srv/render-vault-template.py")
+Set-Variable -Scope Script -Name 'vaultPasswordScript' -Value (Join-Path $PSScriptRoot "tools/vault_pass.ps1")
+Set-Variable -Scope Script -Name 'vaultTemplateRendererScript' -Value (Join-Path $PSScriptRoot "tools/render-vault-template.py")
 
 function Main {
     Assert-DevContainerRuntime

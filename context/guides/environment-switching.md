@@ -176,7 +176,7 @@ literal values.
 Use `Initialize-VaultTemplates.ps1` to create missing vaults from the template comments. It also encrypts any existing plaintext `vault.yml` under `inventory/`. New files are directly encrypted using the active vault password.
 
 ```bash
-pwsh srv/Initialize-VaultTemplates.ps1
+pwsh tools/Initialize-VaultTemplates.ps1
 ```
 
 The `add_ansible_execution` role does not create `vault.yml` files on the execution VM. synchronize your environment store there instead;
@@ -191,7 +191,7 @@ available name, such as `all`, `proxmox`, and `restic1`:
 pwsh Edit-Vault.ps1 restic1
 ```
 
-It uses the active environment's password through `vault_pass.ps1` and sets
+It uses the active environment's password through `tools/vault_pass.ps1` and sets
 `ANSIBLE_LOCAL_TEMP=/dev/shm` so the editor's plaintext copy stays on tmpfs. 
 
 ## Security notes

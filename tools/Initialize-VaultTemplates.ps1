@@ -72,7 +72,7 @@ function Get-VaultTemplateContent([string]$TargetFilePath) {
 
 $repoRootPath = (Resolve-Path -LiteralPath $RepoRoot).Path
 $vaultPasswordFile = if ([string]::IsNullOrWhiteSpace($VaultPasswordFile)) {
-    Join-Path (Split-Path -Parent $PSScriptRoot) "vault_pass.ps1"
+    Join-Path $PSScriptRoot "vault_pass.ps1"
 }
 else {
     $VaultPasswordFile

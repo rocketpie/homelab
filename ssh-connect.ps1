@@ -8,51 +8,13 @@ param(
     [ArgumentCompleter({
             param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameters)
 
-            $inventory = $null
-            if (-not [string]::IsNullOrWhiteSpace($PSScriptRoot)) {
-                $inventory = Join-Path $PSScriptRoot "inventory/hosts.yml"
-            }
-            if ([string]::IsNullOrWhiteSpace($inventory) -or -not (Test-Path -LiteralPath $inventory)) {
-                $directory = (Get-Location).Path
-                while (-not [string]::IsNullOrWhiteSpace($directory)) {
-                    $candidate = Join-Path $directory "inventory/hosts.yml"
-                    if (Test-Path -LiteralPath $candidate) {
-                        $inventory = $candidate
-                        break
-                    }
-                    $parent = Split-Path -Path $directory -Parent
-                    if ([string]::IsNullOrWhiteSpace($parent) -or $parent -eq $directory) {
-                        break
-                    }
-                    $directory = $parent
-                }
-            }
-            if ([string]::IsNullOrWhiteSpace($inventory) -or -not (Test-Path -LiteralPath $inventory)) {
-                return
-            }
+            $inventoryHelper = (Join-Path $PSScriptRoot "tools/Read-Inventory.ps1")
+            if (-not (Test-Path -LiteralPath $inventoryHelper)) { return }
+            $hosts = @(& $inventoryHelper)
 
-            $seen = [System.Collections.Generic.HashSet[string]]::new()
-            $hostEntryIndent = -1
-            foreach ($line in Get-Content -LiteralPath $inventory) {
-                if ($line -match '^(\s*)hosts:\s*$') {
-                    $hostEntryIndent = $Matches[1].Length + 2
-                    continue
-                }
-                if ($hostEntryIndent -lt 0) {
-                    continue
-                }
-
-                $indent = $line.Length - $line.TrimStart().Length
-                $trimmed = $line.Trim()
-                if ($indent -eq $hostEntryIndent -and $trimmed -match '^([A-Za-z0-9_.-]+):\s*$') {
-                    $name = $Matches[1]
-                    if ($name -like "$wordToComplete*" -and $seen.Add($name)) {
-                        [System.Management.Automation.CompletionResult]::new($name, $name, 'ParameterValue', $name)
-                    }
-                    continue
-                }
-                if ($trimmed.Length -gt 0 -and $indent -lt $hostEntryIndent) {
-                    $hostEntryIndent = -1
+            foreach ($name in $hosts) {
+                if ($name -like "$wordToComplete*") {
+                    [System.Management.Automation.CompletionResult]::new($name, $name, 'ParameterValue', $name)
                 }
             }
         })]
@@ -162,40 +124,6 @@ function Use-ActiveEnvironment($State) {
     }
 }
 
-function Get-InventoryHostNames {
-    $inventory = Join-Path $repoRoot "inventory/hosts.yml"
-    if (-not (Test-Path -LiteralPath $inventory)) {
-        throw "Inventory not found: $inventory"
-    }
-
-    $names = [System.Collections.Generic.List[string]]::new()
-    $seen = [System.Collections.Generic.HashSet[string]]::new()
-    $hostEntryIndent = -1
-    foreach ($line in Get-Content -LiteralPath $inventory) {
-        if ($line -match '^(\s*)hosts:\s*$') {
-            $hostEntryIndent = $Matches[1].Length + 2
-            continue
-        }
-        if ($hostEntryIndent -lt 0) {
-            continue
-        }
-
-        $indent = $line.Length - $line.TrimStart().Length
-        $trimmed = $line.Trim()
-        if ($indent -eq $hostEntryIndent -and $trimmed -match '^([A-Za-z0-9_.-]+):\s*$') {
-            if ($seen.Add($Matches[1])) {
-                $names.Add($Matches[1])
-            }
-            continue
-        }
-        if ($trimmed.Length -gt 0 -and $indent -lt $hostEntryIndent) {
-            $hostEntryIndent = -1
-        }
-    }
-
-    return $names.ToArray()
-}
-
 function Get-InventoryHostAddress([string]$Name) {
     $lines = @(Get-Content -LiteralPath (Join-Path $repoRoot "inventory/hosts.yml"))
     for ($i = 0; $i -lt $lines.Count; $i++) {
@@ -225,7 +153,7 @@ function Get-InventoryHostInfo([string]$Name, [string]$VaultPasswordFile) {
         throw "Inventory not found: $inventory"
     }
 
-    $knownHosts = Get-InventoryHostNames
+    $knownHosts = @(& (Join-Path $repoRoot "tools/Read-Inventory.ps1"))
     if ($Name -notin $knownHosts) {
         throw "Unknown inventory host: $Name. Available hosts: $($knownHosts -join ', ')"
     }

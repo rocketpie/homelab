@@ -11,7 +11,7 @@ $python = if ($env:ANSIBLE_PYTHON) {
 else {
     "python3"
 }
-$renderer = Join-Path $repoRoot "srv/render-vault-template.py"
+$renderer = Join-Path $repoRoot "tools/render-vault-template.py"
 
 if (-not (Test-Path -LiteralPath $python) -and -not (Get-Command $python -ErrorAction SilentlyContinue)) {
     throw "Python not found. Run this test inside the dev container."

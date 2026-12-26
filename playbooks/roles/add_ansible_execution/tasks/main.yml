@@ -219,7 +219,7 @@
               ~ (add_ansible_execution_repo_dir | quote)
               ~ '\ndevcontainer up --workspace-folder . >/dev/null && '
               ~ 'devcontainer exec --workspace-folder . -- '
-              ~ 'pwsh ./srv/Initialize-VaultTemplates.ps1 -RepoRoot . "$@"\n'
+              ~ 'pwsh ./tools/Initialize-VaultTemplates.ps1 -RepoRoot . "$@"\n'
           }
         ]
         + (

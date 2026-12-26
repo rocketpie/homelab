@@ -9,7 +9,8 @@ $editVaultScript = Join-Path $repoRoot "Edit-Vault.ps1"
 $workRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("edit-vault-" + [guid]::NewGuid().ToString("N"))
 $vaultDirectory = Join-Path $workRoot "inventory/host_vars/gateway1"
 $vaultPath = Join-Path $vaultDirectory "vault.yml"
-$vaultPasswordFile = Join-Path $workRoot "vault_pass.ps1"
+$toolsDirectory = Join-Path $workRoot "tools"
+$vaultPasswordFile = Join-Path $toolsDirectory "vault_pass.ps1"
 $testPassword = "test-vault-password"
 
 if (-not (Get-Command "ansible-vault" -ErrorAction SilentlyContinue)) {
@@ -24,6 +25,7 @@ add_vpn_client_config: |
 $previousEditor = $env:EDITOR
 try {
     New-Item -ItemType Directory -Path $vaultDirectory -Force | Out-Null
+    New-Item -ItemType Directory -Path $toolsDirectory -Force | Out-Null
     Copy-Item -LiteralPath $editVaultScript -Destination $workRoot
 
     Set-Content -LiteralPath $vaultPasswordFile -Encoding utf8NoBOM -Value @"

@@ -22,6 +22,27 @@ param(
     [string]$Playbook,
 
     [Parameter(ParameterSetName = "Run")]
+    [ArgumentCompleter({
+            param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameters)
+
+            $inventoryHelper = Join-Path $PSScriptRoot "tools/Read-Inventory.ps1"
+            if (-not (Test-Path -LiteralPath $inventoryHelper)) { return }
+            $hosts = @(& $inventoryHelper)
+
+            $prefix = ""
+            $current = $wordToComplete
+            if ($current -match '^(.*,)(.*)$') {
+                $prefix = $Matches[1]
+                $current = $Matches[2]
+            }
+
+            foreach ($hostName in $hosts) {
+                if ($hostName -like "$current*") {
+                    $completion = "$prefix$hostName"
+                    [System.Management.Automation.CompletionResult]::new($completion, $hostName, 'ParameterValue', $hostName)
+                }
+            }
+        })]
     [string[]]$Limit,
 
     [Parameter(ParameterSetName = "Run")]
