@@ -297,9 +297,6 @@ foreach ($hostName in $vserverHostNames) {
         if ($hostVarsContent -notmatch '(?m)^# vault\.yml:\s*$') {
             throw "Missing '# vault.yml:' template marker in $hostVarsPath"
         }
-        if ($hostVarsContent -notmatch 'add_vpn_gateway_wg_easy_init_password') {
-            throw "Missing add_vpn_gateway_wg_easy_init_password vault template entry"
-        }
         if ($hostVarsContent -notmatch "(?m)^\s*add_firewall_wireguard_ports\s*:") {
             throw "Missing host firewall var on $hostName`: add_firewall_wireguard_ports"
         }

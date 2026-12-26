@@ -19,31 +19,6 @@
 Issues and proposals collected during the `gateway1` re-setup and restore
 workflow. These are operational fixes discovered after the recovery run.
 
-## VPN gateway initial password is generated
-
-`add_vpn_gateway` fails deployment when no `wg-easy.db` exists and
-`add_vpn_gateway_wg_easy_init_password` is missing from the vault. For a
-recovery workflow the VPN is often restored immediately afterwards, so the
-configured initial password is discarded.
-
-### Proposal
-
-- Remove `add_vpn_gateway_wg_easy_init_password` entirely: no role default,
-  vault variable, or playbook input.
-- When init is required (no `wg-easy.db` exists):
-  - generate a random password on the target host;
-  - write it to a root-only file in the gateway admin user's home directory,
-    for example `/root/wg-easy-init-password`, with mode `0600`;
-  - print only the file path in the playbook output, never the password.
-- Render the generated value into the temporary `INIT_*` Compose variables.
-- Once `wg-easy.db` exists, stop rendering `INIT_*`. The generated password
-  file is a one-off bootstrap artifact: no rotation, sync, or cleanup
-  automation.
-- Update the vault template comments in `inventory/host_vars/*/host.yml`,
-  `context/guides/public-gateway-setup.md`, and the assertion in
-  `tests/verify-public-gateway-config.ps1` to drop the password template
-  entry.
-
 ## Dedicated `-agent` hosts
 
 The Agent environment is for playbook development and testing. It cannot update

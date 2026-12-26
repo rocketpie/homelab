@@ -121,15 +121,38 @@
     add_vpn_gateway_wg_easy_init_enabled: >-
       {{ not (add_vpn_gateway_wg_easy_db_after_seed.stat.exists | bool) }}
 
-- name: Require an initial wg-easy admin password when setup is required
+- name: Require the public VPN hostname when wg-easy setup is required
   ansible.builtin.assert:
     that:
-      - add_vpn_gateway_wg_easy_init_password | string | length >= 12
       - add_vpn_gateway_wg_easy_init_host | string | trim | length > 0
     fail_msg: >-
-      add_vpn_gateway_wg_easy_init_password must contain at least 12
-      characters and add_vpn_gateway_wg_easy_init_host must be the public VPN
-      hostname. Keep the password in the host vault.yml.
+      add_vpn_gateway_wg_easy_init_host must be the public VPN hostname.
+  when: add_vpn_gateway_wg_easy_init_enabled | bool
+
+- name: Generate a wg-easy initial admin password
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - "import secrets; print(secrets.token_urlsafe(32))"
+  register: add_vpn_gateway_wg_easy_init_generated
+  changed_when: false
+  no_log: true
+  when: add_vpn_gateway_wg_easy_init_enabled | bool
+
+- name: Write the wg-easy initial admin password to a root-only file
+  ansible.builtin.copy:
+    content: "{{ add_vpn_gateway_wg_easy_init_generated.stdout | trim }}\n"
+    dest: "{{ add_vpn_gateway_wg_easy_init_secret_file }}"
+    owner: "{{ add_vpn_gateway_owner }}"
+    group: "{{ add_vpn_gateway_group }}"
+    mode: "0600"
+  no_log: true
+  when: add_vpn_gateway_wg_easy_init_enabled | bool
+
+- name: Display the wg-easy initial admin password file path
+  ansible.builtin.debug:
+    msg: "{{ add_vpn_gateway_wg_easy_init_secret_file }}"
   when: add_vpn_gateway_wg_easy_init_enabled | bool
 
 - name: Render vpn_gateway Docker Compose file

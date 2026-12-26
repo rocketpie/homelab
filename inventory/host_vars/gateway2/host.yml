@@ -19,12 +19,7 @@ add_caddy_routes:
 # Optional: set this to true to pull newer images on the next playbook run.
 # add_vpn_gateway_pull_images: false
 
-# Optional: The password is only used on the first start when no `wg-easy.db` exists. Skip this when importing an existing database.
-# After setup, the playbook stops rendering the `INIT_*` variables.
-
 # vault.yml:
-# add_vpn_gateway_wg_easy_init_password: "SECRET_VALUE_HERE"
-#
 # add_vpn_client_config: |
 #   SECRET_VALUE_HERE
 #

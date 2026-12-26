@@ -12,7 +12,7 @@ services:
 {% if add_vpn_gateway_wg_easy_init_enabled | bool %}
       INIT_ENABLED: "true"
       INIT_USERNAME: {{ add_vpn_gateway_wg_easy_init_username | replace('$', '$$') | quote }}
-      INIT_PASSWORD: {{ add_vpn_gateway_wg_easy_init_password | replace('$', '$$') | quote }}
+      INIT_PASSWORD: {{ add_vpn_gateway_wg_easy_init_generated.stdout | trim | replace('$', '$$') | quote }}
       INIT_HOST: {{ add_vpn_gateway_wg_easy_init_host | replace('$', '$$') | quote }}
       INIT_PORT: "{{ add_vpn_gateway_wg_easy_wg_port }}"
       INIT_DNS: {{ add_vpn_gateway_wg_easy_init_dns | quote }}

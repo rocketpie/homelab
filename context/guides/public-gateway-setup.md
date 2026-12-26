@@ -245,14 +245,10 @@ add_caddy_routes:
 add_vpn_gateway_wg_easy_init_host: "vpn.co3d.eu"
 ```
 
-EITHER migrate an existing wg-easy.db OR add the initial wg-easy admin password to the host `vault.yml`:
+When no `wg-easy.db` exists, a random admin password is writen to 
+`/root/wg-easy-init-password`. it is not rotated, synced, or cleaned up automatically.
 
-```yaml
-add_vpn_gateway_wg_easy_init_password: "a-long-initial-password"
-```
-
-The password is only used on the first start when no `wg-easy.db` exists.
-After setup, the playbook stops rendering the `INIT_*` variables.
+Migrate or restore a `wg-easy.db` to override it.
 
 ## Publishing Websites
 
