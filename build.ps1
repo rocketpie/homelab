@@ -19,6 +19,7 @@ function Main {
     Sync-VaultTemplateComments
     Invoke-PlaybookSyntaxChecks
     Invoke-ResticInventoryChecks
+    Invoke-MarkdownLinkChecks
 
     $vaultExcludes = Get-ChildItem -Path $PSScriptRoot -Recurse -Filter "vault.yml" -File |
     ForEach-Object {
@@ -58,6 +59,11 @@ function Invoke-PlaybookSyntaxChecks {
             throw "ansible-playbook --syntax-check failed for $relativePath"
         }
     }
+}
+
+function Invoke-MarkdownLinkChecks {
+    Write-Host "Checking markdown links..."
+    & (Join-Path $PSScriptRoot "tests/verify-markdown-links.ps1")
 }
 
 function Get-InventoryGroupHostNames {

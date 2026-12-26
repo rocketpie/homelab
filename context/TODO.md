@@ -1,6 +1,6 @@
 
 # Build / CI
-- wire the `tests/verify-*.ps1` checks into the build/CI path; `build.ps1` currently only runs ansible lint and syntax checks.
+- wire the remaining `tests/verify-*.ps1` checks into the build/CI path
 - `tests/verify-public-gateway-config.ps1` is manual and intentionally fails while example placeholders are present, so give it an explicit opt-in/skip flag before it runs unattended.
 - warn on duplicate cross-host route hostnames; keep the per-host uniqueness assert in `add_caddy`.
 - warn when vault files do not contain all required host template items (yaml schema?)

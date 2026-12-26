@@ -41,7 +41,7 @@ route is still live in five places:
 
 | Area | What remains |
 |---|---|
-| [`install.ps1`](../install.ps1) | `-InstallApt`, `-InstallVenv`, `-InstallVault`; `.venv`/`.collections` bootstrap |
+| `install.ps1` | `-InstallApt`, `-InstallVenv`, `-InstallVault`; `.venv`/`.collections` bootstrap |
 | [`run.ps1`](../run.ps1) | vault prompt, `~/.ssh/ansible` loading, `ssh-agent` start, `.collections` fallback, "activate .venv" error text |
 | [`build.ps1`](../build.ps1) | `.venv/bin/python` fallback, `.collections` fallback, legacy error text |
 | `inventory` | [`group_vars/all/users.yml`](../inventory/group_vars/all/users.yml) hard-codes `~/.ssh/ansible` and a real `ssh-ed25519 ... ansible` public key; [`hosts.yml`](../inventory/hosts.yml) wires the private-key path into every host |
