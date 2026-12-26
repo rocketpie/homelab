@@ -60,12 +60,6 @@ new help page with common issues to search for
         remove 50-motd-news
         move host-status here, link home/user/host-status here.
 
-# duplicate documentation 
-- restic-retention-role.md
-    -> focus on role function details
-- use-restic-server.md / Server-side retention config
-    -> focus on extending the config, like adding a new repo or changing retention
-
 # restic 
 ## server play
     - add extensive testing, including restic repository access / restore and backup
@@ -100,6 +94,8 @@ new help page with common issues to search for
             - interactive option
         - scheduler / service should just run `client.ps1 -RunSnapshot` 
         - `client.ps1 -RunRetention` should be available for retention service
+        - carry the explicit `--init-if-missing` first-backup repository
+          initialization behavior into the unified client
         - Unify one Powershell restic-client.ps1 script to be used on windows and ubuntu servers. 
           make powershell a dependency on ubuntu servers / restic client play. 
         - client script should log backup and retention output.
@@ -112,21 +108,6 @@ new help page with common issues to search for
         - leave path empty, so snapshot / restore won't work
         - admin script is just the restic client script
 
-
-## add guide 'adding a client repo'
-    - target-vm/host.yml/add_restic_client_repositories
-    - target-vm/vault.yml/repository_password
-    - restic-client update
-    - repo init 
-    - restic1/host.yml/add_restic_client_repositories
-    - restic1/vault.yml/repository_password
-    - restic1/vault.yml/add_restic_server_htpasswd_entries
-    - restic-server update
-```bash
-set -a
-source /etc/restic-client/repos.d/paperless.env
-restic init
-```
 
 # add-docker 
     - daily scan active container versions

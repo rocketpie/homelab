@@ -4,6 +4,10 @@ The `add_restic_client` role installs `restic`, renders backup and restore
 scripts per configured repository, and installs disabled-by-default backup
 timers that can be enabled later.
 
+For the end-to-end procedure to add a new backup source and its server-side
+retention entry, see
+[`context/guides/adding-a-restic-client-repo.md`](adding-a-restic-client-repo.md).
+
 ## Repository Config Shape
 
 Non-secret metadata belongs in the host vars:
@@ -26,6 +30,25 @@ add_restic_client_repository_credentials:
     repository_password: "RESTIC_REPOSITORY_PASSWORD"
 ```
 
+## Repository Initialization
+
+Run backup helpers as `add_restic_client_service_user`. 
+See [Runtime Behavior](#runtime-behavior).
+
+If the repository does not exist, the helper fails before the pre-backup
+command with an instruction to initialize it explicitly:
+
+```bash
+restic-backup-<name> --init-if-missing
+```
+
+`--init-if-missing` runs `restic init` first and then continues 
+with the normal pre-backup command and backup. 
+
+Initialization is manual, so it's not accidental and silent by a scheduled backup.
+Other errors, such as an incorrect password or an unreachable
+server, are reported without attempting to initialize the repository.
+
 ## Runtime Behavior
 
 Each configured repository gets:
@@ -38,7 +61,10 @@ Each configured repository gets:
 The scripts load `RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, and the restore target
 path from a root-managed env file.
 
-For backups, the generated Linux helper also auto-discovers `.backupignore`
+Both helpers warn if not run as `add_restic_client_service_user`.
+
+
+For backups, the generated helper also auto-discovers `.backupignore`
 files in the repository `path` and its first child level, and passes each one
 to restic with `--iexclude-file`. This mirrors the behavior of
 `context/restic-client/New-ResticSnapshot.ps1`.
@@ -89,9 +115,7 @@ Example pre-backup hook:
 
 ```yaml
 add_restic_client_repositories:
-  - name: "paperless"
-    path: "/media/paperless-data/export"
-    repository: "rest:http://{rest_username}:{rest_password}@backup.lan:8000/{rest_username}/paperless"
+  - name: ...
     backup_pre_command: "/usr/local/bin/paperless-export-backup"
 ```
 
@@ -109,4 +133,5 @@ Example ignore file for excluding a generated subtree from snapshots:
 
 For hosts that also use `add_admin_scripts`, the same script name is installed
 in the admin user's home directory as a wrapper, and timer start/stop helpers
-are exposed through the normal service-group scripts.
+are exposed as `start-restic-backup-<name>` and
+`stop-restic-backup-<name>` through the normal service-group scripts.

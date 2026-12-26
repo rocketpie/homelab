@@ -5,6 +5,9 @@ RESTIC_CLIENT_ENV_FILE={{ item.env_file | quote }}
 RESTIC_CLIENT_BINARY={{ add_restic_client_binary_path | quote }}
 RESTIC_CLIENT_BACKUP_PATH={{ item.backup_path_resolved | quote }}
 RESTIC_CLIENT_IGNORE_FILENAME={{ add_restic_client_backup_ignore_filename | quote }}
+RESTIC_CLIENT_REPOSITORY_DISPLAY={{ item.repository_display | quote }}
+RESTIC_CLIENT_SCRIPT_NAME={{ item.backup_script_name | quote }}
+RESTIC_CLIENT_SERVICE_USER={{ add_restic_client_service_user | quote }}
 
 if [[ ! -f "$RESTIC_CLIENT_ENV_FILE" ]]; then
   echo "Missing restic client env file: $RESTIC_CLIENT_ENV_FILE" >&2
@@ -14,6 +17,72 @@ fi
 set -a
 source "$RESTIC_CLIENT_ENV_FILE"
 set +a
+
+RESTIC_CLIENT_RUNNING_USER="$(id -un)"
+if [[ "$RESTIC_CLIENT_RUNNING_USER" != "$RESTIC_CLIENT_SERVICE_USER" ]]; then
+  echo "WARN: $RESTIC_CLIENT_SCRIPT_NAME is configured for service user '$RESTIC_CLIENT_SERVICE_USER' but is running as '$RESTIC_CLIENT_RUNNING_USER'." >&2
+  echo "WARN: The pre-backup command and restic cache will run as '$RESTIC_CLIENT_RUNNING_USER', which can create files with unexpected ownership." >&2
+  echo "WARN: sudoers can run it with: sudo -u $RESTIC_CLIENT_SERVICE_USER $RESTIC_CLIENT_SCRIPT_NAME ..." >&2
+fi
+
+RESTIC_CLIENT_INIT_IF_MISSING=0
+RESTIC_CLIENT_EXTRA_ARGS=()
+
+print_usage() {
+  echo "Usage: $RESTIC_CLIENT_SCRIPT_NAME [--init-if-missing] [-- restic-backup-args...]"
+  echo
+  echo "Runs a restic backup for $RESTIC_CLIENT_BACKUP_PATH."
+  echo "Repository: $RESTIC_CLIENT_REPOSITORY_DISPLAY"
+  echo
+  echo "Use --init-if-missing to initialize a missing repository before backing up."
+  echo "Arguments after -- are passed to restic backup."
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --init-if-missing)
+      RESTIC_CLIENT_INIT_IF_MISSING=1
+      shift
+      ;;
+    -h|--help)
+      print_usage
+      exit 0
+      ;;
+    --)
+      shift
+      RESTIC_CLIENT_EXTRA_ARGS+=("$@")
+      break
+      ;;
+    *)
+      RESTIC_CLIENT_EXTRA_ARGS+=("$1")
+      shift
+      ;;
+  esac
+done
+
+RESTIC_CLIENT_PROBE_OUTPUT=""
+RESTIC_CLIENT_PROBE_STATUS=0
+RESTIC_CLIENT_PROBE_OUTPUT="$("$RESTIC_CLIENT_BINARY" cat config 2>&1)" || RESTIC_CLIENT_PROBE_STATUS=$?
+
+if [[ "$RESTIC_CLIENT_PROBE_STATUS" -ne 0 ]]; then
+  if [[ "$RESTIC_CLIENT_PROBE_STATUS" -eq 10 ]] \
+    || grep -Eiq 'unable to open config file:.*does not exist|repository does not exist' <<< "$RESTIC_CLIENT_PROBE_OUTPUT"; then
+    if [[ "$RESTIC_CLIENT_INIT_IF_MISSING" != "1" ]]; then
+      echo "Restic repository is not initialized: $RESTIC_CLIENT_REPOSITORY_DISPLAY" >&2
+      echo "Initialize it explicitly with: $RESTIC_CLIENT_SCRIPT_NAME --init-if-missing" >&2
+      exit 1
+    fi
+
+    echo "Initializing missing restic repository: $RESTIC_CLIENT_REPOSITORY_DISPLAY"
+    "$RESTIC_CLIENT_BINARY" init
+  else
+    echo "Unable to access restic repository: $RESTIC_CLIENT_REPOSITORY_DISPLAY" >&2
+    if [[ -n "$RESTIC_CLIENT_PROBE_OUTPUT" ]]; then
+      printf '%s\n' "$RESTIC_CLIENT_PROBE_OUTPUT" >&2
+    fi
+    exit "$RESTIC_CLIENT_PROBE_STATUS"
+  fi
+fi
 
 restic_ignore_files=()
 while IFS= read -r restic_ignore_file; do
@@ -27,7 +96,7 @@ done < <(
     | sort
 )
 
-echo "Repository: {{ item.repository_display }}"
+echo "Repository: $RESTIC_CLIENT_REPOSITORY_DISPLAY"
 echo "Backup path: $RESTIC_CLIENT_BACKUP_PATH"
 if (( $(printf '%s\n' "${restic_ignore_files[@]}" | sed '/^$/d' | wc -l) > 0 )); then
   echo "Using .backupignore files: ${restic_ignore_files[*]}"
@@ -51,7 +120,7 @@ restic_arguments+=({{ backup_option | quote }})
 {% endfor %}
 restic_arguments+=(
   "$RESTIC_CLIENT_BACKUP_PATH"
-  "$@"
+  "${RESTIC_CLIENT_EXTRA_ARGS[@]}"
 )
 
 exec "$RESTIC_CLIENT_BINARY" "${restic_arguments[@]}"

@@ -14,32 +14,10 @@ with a systemd timer.
   `add_restic_retention_repository_passwords`
 - the timer is enabled after install
 
-## Repository config shape
+## Configuration
 
-Non-secret metadata belongs in the host vars:
-
-```yaml
-add_restic_retention_service_user: "archivar"
-add_restic_retention_repositories:
-  - user: "restic-server-test"
-    repository: "repo1"
-    enabled: true
-    forget_args:
-      - "--keep-within-daily"
-      - "14d"
-      - "--keep-within-weekly"
-      - "8w"
-      - "--keep-within-monthly"
-      - "12m"
-      - "--prune"
-```
-
-Secrets belong in the host vault:
-
-```yaml
-# add_restic_retention_repository_passwords:
-#   "restic-server-test/repo1": "RESTIC_REPO_PASSWORD"
-```
+Repository entries and password configuration are documented in
+[`use-restic-server.md`](use-restic-server.md#server-side-retention-config).
 
 ## Warnings
 

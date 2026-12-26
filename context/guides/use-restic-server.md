@@ -14,14 +14,8 @@ in that host's `vault.yml`.
 For `restic1`, see the template comment at the bottom of
 `inventory/host_vars/restic1/host.yml`.
 
-After adding, removing, or changing users, rerun:
-
-```powershell
-pwsh run.ps1 add-rest-server.yml
-```
-
-That play updates the managed htpasswd file and restarts `rest-server` if
-needed.
+Apply user changes using the non-rebuild tag workflow in
+[`rest-server-role.md`](rest-server-role.md#adding-a-repository-user-and-retention-without-rebuilding).
 
 ## Repository Names
 
@@ -128,14 +122,9 @@ Example vault shape:
 ```
 
 The service operates against the local on-disk repository path derived from
-`add_restic_server_data_dir`, not through the append-only HTTP endpoint.
-
-Runtime behavior:
-
-- warn and skip when a configured repository does not exist yet
-- warn when a discovered on-disk repository has no matching retention config
-- run as `archivar`, which matches the current service-account model on
-  `restic1`
+`add_restic_server_data_dir`, not through the append-only HTTP endpoint. Role
+warning behavior and service assumptions are documented in
+[`restic-retention-role.md`](restic-retention-role.md).
 
 ## Client-Side Environment Variables
 

@@ -19,8 +19,9 @@ For client usage after the server is up, see `context/guides/use-restic-server.m
 
 ## Auth required
 
-Before running `playbooks/add-rest-server.yml`, provide
-`add_restic_server_htpasswd_entries` in the host vault with plaintext `user` and `password` keys.
+Before running `playbooks/add-rest-server.yml`, configure
+`add_restic_server_htpasswd_entries` as described in
+[`use-restic-server.md#rest-server-users`](use-restic-server.md#rest-server-users).
 
 The role intentionally requires authentication and refuses to start
 `rest-server` without htpasswd entries.
@@ -60,23 +61,14 @@ endpoints instead of Kuma push tokens, access keys, or a gateway-side token map.
 
 ### Configuration
 
-Repository metadata stays in `add_restic_retention_repositories`. Each enabled
-repository carries its own acceptable backup age next to its retention policy:
+Repository metadata stays in `add_restic_retention_repositories` using the
+entry shape in
+[`use-restic-server.md`](use-restic-server.md#server-side-retention-config).
+Each enabled repository carries its own acceptable backup age next to its
+retention policy:
 
 ```yaml
-add_restic_retention_repositories:
-  - user: "dockerhost"
-    repository: "immich"
-    enabled: true
-    stale_warning_after: "2d"
-    forget_args:
-      - "--keep-within"
-      - "7d"
-      - "--keep-weekly"
-      - "4"
-      - "--keep-monthly"
-      - "6"
-      - "--prune"
+stale_warning_after: "2d"
 ```
 
 `stale_warning_after` accepts a positive integer duration with an `h` or `d`
