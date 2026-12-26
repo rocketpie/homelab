@@ -19,23 +19,6 @@
 Issues and proposals collected during the `gateway1` re-setup and restore
 workflow. These are operational fixes discovered after the recovery run.
 
-## Deprecated top-level Ansible facts
-
-`add_website` triggers `INJECT_FACTS_AS_VARS` deprecation warnings for bare
-`getent_passwd` references:
-
-```text
-[DEPRECATION WARNING]: INJECT_FACTS_AS_VARS default to `True` is deprecated, top-level facts will not be auto injected after the change.
-Origin: playbooks/roles/add_website/tasks/main.yml
-```
-
-### Proposal
-
-Replace the bare references in
-`playbooks/roles/add_website/tasks/main.yml` with
-`ansible_facts['getent_passwd'][add_website_runtime_user]` for UID, GID, and the
-runtime directory path.
-
 ## Restic repository initialization on first backup
 
 Adding a new client repository still requires a manual initialization step:

@@ -62,11 +62,11 @@
 - name: Record rootless runtime IDs
   ansible.builtin.set_fact:
     add_website_runtime_uid: >-
-      {{ getent_passwd[add_website_runtime_user][1] }}
+      {{ ansible_facts['getent_passwd'][add_website_runtime_user][1] }}
     add_website_runtime_gid: >-
-      {{ getent_passwd[add_website_runtime_user][2] }}
+      {{ ansible_facts['getent_passwd'][add_website_runtime_user][2] }}
     add_website_runtime_dir: >-
-      /run/user/{{ getent_passwd[add_website_runtime_user][1] }}
+      /run/user/{{ ansible_facts['getent_passwd'][add_website_runtime_user][1] }}
 
 - name: Inspect the runtime user's subordinate UID range
   ansible.builtin.command:
