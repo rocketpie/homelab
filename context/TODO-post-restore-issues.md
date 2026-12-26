@@ -19,37 +19,6 @@
 Issues and proposals collected during the `gateway1` re-setup and restore
 workflow. These are operational fixes discovered after the recovery run.
 
-## Dedicated `-agent` hosts
-
-The Agent environment is for playbook development and testing. It cannot update
-DNS, and each host only needs one active WireGuard client profile. Use a
-dedicated `-agent` host instead of configuring multiple profiles on one host.
-
-### Proposal
-
-- Use a dedicated `-agent` host as the test target for each host role that needs
-  agentic development, for example `gateway-agent` (and `dockerhost-agent` when
-  needed). Regular `gateway1` and `gateway2` remain PROD hosts with one fixed VPN
-  profile and a scalar `network['vpn.lan']`.
-- Gateway VPN client cleanup:
-  - add the `gateway-agent` host when it is provisioned;
-  - rename the wg-easy client `gateway1-agent` to `gateway-agent`;
-  - drop the `gateway2-agent` client;
-  - update `inventory/group_vars/all/dns.yml` so `gateway-agent.vpn.lan`
-    replaces the misspelled `gatway1-agent.vpn.lan`, and remove
-    `gatway2-agent.vpn.lan`.
-- Keep DNS static per host from its single `network['vpn.lan']`; one VPN
-  profile and one address per host.
-- Create `context/guides/agentic-playbook-development.md` describing the
-  workflow:
-  1. Create an `-agent` host with its own single VPN client profile.
-  2. Build and run the install playbook against the `-agent` host in the Agent
-     environment until it is satisfactory.
-  3. Install the regular host in PROD using the same playbook.
-
-Whether/when `gateway-agent` is actually provisioned remains a separate ops
-task.
-
 ## Deprecated top-level Ansible facts
 
 `add_website` triggers `INJECT_FACTS_AS_VARS` deprecation warnings for bare

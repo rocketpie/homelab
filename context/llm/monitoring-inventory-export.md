@@ -28,10 +28,10 @@ running appliance:
 - no host-specific runtime differences;
 - no secrets, vault values, credentials, or IP addresses.
 
-Both `gateway1` and `gateway2` run the monitoring appliance. One is the
-dev/int instance and one is prod, but the declaration is identical because it
-comes from the same repository. Observed differences belong in
-`inventory.observed.json` later.
+eg. Both `gateway1` and `gateway-agent` run monitoring. 
+One is PROD and one is the Agent dev instance. 
+Declaration is identical, but one might not be set up.
+observed belongs in `inventory.observed.json` later.
 
 ## Sources of truth
 
