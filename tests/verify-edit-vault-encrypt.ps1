@@ -1,6 +1,11 @@
 #!/usr/bin/env pwsh
 #Requires -Version 7
 
+# Verifies that Edit-Vault.ps1 encrypts a plaintext vault.yml with the active
+# vault password, runs the ansible-vault edit flow, and leaves the decrypted
+# content unchanged. A no-op "nano" stub shadows the real editor so the
+# ansible-vault edit test completes non-interactively.
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
@@ -11,6 +16,8 @@ $vaultDirectory = Join-Path $workRoot "inventory/host_vars/gateway1"
 $vaultPath = Join-Path $vaultDirectory "vault.yml"
 $toolsDirectory = Join-Path $workRoot "tools"
 $vaultPasswordFile = Join-Path $toolsDirectory "vault_pass.ps1"
+$fakeBin = Join-Path $workRoot "bin"
+$fakeNano = Join-Path $fakeBin "nano"
 $testPassword = "test-vault-password"
 
 if (-not (Get-Command "ansible-vault" -ErrorAction SilentlyContinue)) {
@@ -22,11 +29,23 @@ add_vpn_client_config: |
   secret: value
 '@
 
-$previousEditor = $env:EDITOR
+$previousPath = $env:PATH
 try {
     New-Item -ItemType Directory -Path $vaultDirectory -Force | Out-Null
     New-Item -ItemType Directory -Path $toolsDirectory -Force | Out-Null
+    New-Item -ItemType Directory -Path $fakeBin -Force | Out-Null
     Copy-Item -LiteralPath $editVaultScript -Destination $workRoot
+
+    # A no-op nano keeps the test non-interactive while still exercising the
+    # encryption and ansible-vault edit flow.
+    Set-Content -LiteralPath $fakeNano -Encoding utf8NoBOM -Value @'
+#!/bin/sh
+exit 0
+'@
+    & chmod 700 $fakeNano
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to make the fake nano executable."
+    }
 
     Set-Content -LiteralPath $vaultPasswordFile -Encoding utf8NoBOM -Value @"
 #!/usr/bin/env pwsh
@@ -39,10 +58,7 @@ try {
 
     Set-Content -LiteralPath $vaultPath -Encoding utf8NoBOM -Value $plaintext
 
-    # A no-op editor keeps the test non-interactive while still exercising the
-    # encryption and ansible-vault edit flow.
-    $env:EDITOR = "/bin/true"
-
+    $env:PATH = "$fakeBin$([System.IO.Path]::PathSeparator)$previousPath"
     & pwsh -NoProfile (Join-Path $workRoot "Edit-Vault.ps1") gateway1
     if ($LASTEXITCODE -ne 0) {
         throw "Edit-Vault.ps1 exited with code $LASTEXITCODE for a plaintext vault."
@@ -62,7 +78,7 @@ try {
     }
 }
 finally {
-    $env:EDITOR = $previousEditor
+    $env:PATH = $previousPath
     Remove-Item -LiteralPath $workRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
 

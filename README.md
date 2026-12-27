@@ -80,22 +80,17 @@ for the host/container secret boundary and the `Set-Environment.ps1` workflow.
 
 ## Verification
 
-PowerShell is kept for readable verification checks:
-
-```bash
-pwsh tests/verify-devcontainer.ps1
-pwsh tests/verify-public-gateway-config.ps1
-pwsh tests/verify-public-deploy-script.ps1
-pwsh tests/verify-edit-vault-encrypt.ps1
-pwsh tests/verify-vault-template-render.ps1
-pwsh tests/verify-run-target-selection.ps1
-```
-
-`build.ps1` remains the lint and syntax-check entrypoint and also syncs vault template comments:
-
 ```bash
 pwsh build.ps1
 ```
 
-It requires an active environment when the repository contains encrypted
-`vault.yml` files, because it decrypts them to sync the checked-in template comments.
+Build chains verification checks from `tests/` to ensure all components
+- runtime and environment
+- plays and roles
+- inventory
+- host and vault config
+- tooling 
+
+stay consistent and in proper form.
+PowerShell is used to keep verification readable.
+

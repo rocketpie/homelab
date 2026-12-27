@@ -19,8 +19,7 @@ function Main {
     Sync-VaultTemplateComments
     Invoke-PlaybookSyntaxChecks
     Invoke-ResticInventoryChecks
-    Invoke-MarkdownLinkChecks
-    Invoke-RunTargetSelectionChecks
+    Invoke-Tests
 
     $vaultExcludes = Get-ChildItem -Path $PSScriptRoot -Recurse -Filter "vault.yml" -File |
     ForEach-Object {
@@ -62,14 +61,24 @@ function Invoke-PlaybookSyntaxChecks {
     }
 }
 
-function Invoke-MarkdownLinkChecks {
+function Invoke-Tests {
     Write-Host "Checking markdown links..."
     & (Join-Path $PSScriptRoot "tests/verify-markdown-links.ps1")
-}
 
-function Invoke-RunTargetSelectionChecks {
     Write-Host "Checking run.ps1 target selection..."
     & (Join-Path $PSScriptRoot "tests/verify-run-target-selection.ps1")
+
+    Write-Host "Checking vault template renderer..."
+    & (Join-Path $PSScriptRoot "tests/verify-vault-template-render.ps1")
+
+    Write-Host "Checking Edit-Vault encryption..."
+    & (Join-Path $PSScriptRoot "tests/verify-edit-vault-encrypt.ps1")
+
+    Write-Host "Checking public deploy script..."
+    & (Join-Path $PSScriptRoot "tests/verify-public-deploy-script.ps1")
+
+    Write-Host "Checking public gateway configuration..."
+    & (Join-Path $PSScriptRoot "tests/verify-public-gateway-config.ps1") -AllowPlaceholders
 }
 
 function Get-InventoryGroupHostNames {

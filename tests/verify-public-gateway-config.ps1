@@ -1,6 +1,11 @@
 #!/usr/bin/env pwsh
 #Requires -Version 7
 
+[CmdletBinding()]
+param(
+    [switch]$AllowPlaceholders
+)
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
@@ -22,6 +27,25 @@ function Assert-Command([string]$Name) {
     }
 
     Write-Host "[ok] $Name"
+}
+
+function Test-InventoryHostVar($HostVars, [string]$Name) {
+    $property = $HostVars.PSObject.Properties[$Name]
+    return ($null -ne $property -and $null -ne $property.Value)
+}
+
+function Get-InventoryHostVars([string]$HostName) {
+    if ($script:hostVarsCache.ContainsKey($HostName)) {
+        return $script:hostVarsCache[$HostName]
+    }
+
+    $hostVars = & ansible-inventory -i $inventory --host $HostName | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0) {
+        throw "ansible-inventory --host failed for $HostName."
+    }
+
+    $script:hostVarsCache[$HostName] = $hostVars
+    return $hostVars
 }
 
 function Get-InventoryGroupHostNames($Group) {
@@ -81,8 +105,8 @@ function Test-IPv4InCidr([string]$Address, [string]$Cidr) {
 }
 
 Assert-Command "ansible-inventory"
-Assert-Command "ansible-playbook"
-Assert-Command "ansible-lint"
+
+Set-Variable -Scope Script -Name 'hostVarsCache' -Value @{}
 
 $activeVaultPasswordPath = Join-Path $HOME ".homelab-active/vault_pass"
 if (-not (Test-Path -LiteralPath $activeVaultPasswordPath)) {
@@ -163,10 +187,7 @@ Write-Host "[ok] monitoring hosts are public gateway hosts"
 $proxmoxHosts = @(Get-InventoryGroupHostNames $inventoryJson.proxmox)
 $proxmoxAddresses = @()
 foreach ($proxmoxHost in $proxmoxHosts) {
-    $proxmoxHostJson = & ansible-inventory -i $inventory --host $proxmoxHost | ConvertFrom-Json
-    if ($LASTEXITCODE -ne 0) {
-        throw "ansible-inventory --host failed for $proxmoxHost."
-    }
+    $proxmoxHostJson = Get-InventoryHostVars -HostName $proxmoxHost
 
     if ($proxmoxHostJson.PSObject.Properties.Name -contains 'network') {
         foreach ($suffix in @($proxmoxHostJson.network.PSObject.Properties.Name)) {
@@ -196,10 +217,7 @@ foreach ($proxmoxHost in $proxmoxHosts) {
 }
 
 foreach ($hostName in $vserverHostNames) {
-    $hostVarsJson = & ansible-inventory -i $inventory --host $hostName | ConvertFrom-Json
-    if ($LASTEXITCODE -ne 0) {
-        throw "ansible-inventory --host failed for $hostName."
-    }
+    $hostVarsJson = Get-InventoryHostVars -HostName $hostName
 
     if (-not ($hostVarsJson.PSObject.Properties.Name -contains 'add_vpn_client_config')) {
         continue
@@ -230,7 +248,12 @@ foreach ($hostName in $vserverHostNames) {
 
     $placeholderPattern = 'example\.com|vpn\.example\.com|admin@example\.com'
     if ($hostVarsContent -match $placeholderPattern) {
-        throw "Replace the example domains in $hostVarsPath before running the playbook."
+        if ($AllowPlaceholders) {
+            Write-Warning "Keeping example placeholders in $hostVarsPath because -AllowPlaceholders was supplied."
+        }
+        else {
+            throw "Replace the example domains in $hostVarsPath before running the playbook."
+        }
     }
 
     $forbiddenKeys = @(
@@ -247,14 +270,11 @@ foreach ($hostName in $vserverHostNames) {
         }
     }
 
-    $hostVarsJson = & ansible-inventory -i $inventory --host $hostName | ConvertFrom-Json
-    if ($LASTEXITCODE -ne 0) {
-        throw "ansible-inventory --host failed for $hostName."
-    }
+    $hostVarsJson = Get-InventoryHostVars -HostName $hostName
 
     foreach ($key in @("add_firewall_allowed_tcp_ports", "add_firewall_allowed_udp_ports")) {
-        if ($hostVarsContent -notmatch "(?m)^\s*$([regex]::Escape($key))\s*:") {
-            throw "Missing host firewall var on $hostName`: $key"
+        if (-not (Test-InventoryHostVar -HostVars $hostVarsJson -Name $key)) {
+            throw "Missing firewall var on $hostName`: $key"
         }
     }
 
@@ -271,11 +291,11 @@ foreach ($hostName in $vserverHostNames) {
     Write-Host "[ok] $hostName host firewall exposure"
 
     # Every public host terminates TLS through add_caddy.
-    if ($hostVarsContent -notmatch "(?m)^\s*add_caddy_acme_email\s*:") {
-        throw "Missing required host var on $hostName`: add_caddy_acme_email"
+    if (-not (Test-InventoryHostVar -HostVars $hostVarsJson -Name "add_caddy_acme_email")) {
+        throw "Missing required var on $hostName`: add_caddy_acme_email"
     }
-    if ($hostVarsContent -notmatch "(?m)^\s*add_caddy_routes\s*:") {
-        throw "Missing required host var on $hostName`: add_caddy_routes"
+    if (-not (Test-InventoryHostVar -HostVars $hostVarsJson -Name "add_caddy_routes")) {
+        throw "Missing required var on $hostName`: add_caddy_routes"
     }
 
     # Static routes may be empty: website routes are registered dynamically.
@@ -297,8 +317,8 @@ foreach ($hostName in $vserverHostNames) {
         if ($hostVarsContent -notmatch '(?m)^# vault\.yml:\s*$') {
             throw "Missing '# vault.yml:' template marker in $hostVarsPath"
         }
-        if ($hostVarsContent -notmatch "(?m)^\s*add_firewall_wireguard_ports\s*:") {
-            throw "Missing host firewall var on $hostName`: add_firewall_wireguard_ports"
+        if (-not (Test-InventoryHostVar -HostVars $hostVarsJson -Name "add_firewall_wireguard_ports")) {
+            throw "Missing firewall var on $hostName`: add_firewall_wireguard_ports"
         }
 
         $wireguardPorts = @($hostVarsJson.add_firewall_wireguard_ports)
@@ -334,7 +354,7 @@ foreach ($hostName in $vserverHostNames) {
                 "add_website_domain_suffixes",
                 "add_website_reserved_domains"
             )) {
-            if ($hostVarsContent -notmatch "(?m)^\s*$([regex]::Escape($key))\s*:") {
+            if (-not (Test-InventoryHostVar -HostVars $hostVarsJson -Name $key)) {
                 throw "Missing website policy on $hostName`: $key"
             }
         }
@@ -413,28 +433,5 @@ if ($vpnGatewayDefaults -notmatch '(?m)^add_vpn_gateway_backup_script_path:\s*/u
     throw "The vpn_gateway backup script path must be stable for restic."
 }
 Write-Host "[ok] vpn_gateway backup hook"
-
-& ansible-playbook -i $inventory $playbook --syntax-check | Out-Null
-if ($LASTEXITCODE -ne 0) {
-    throw "add-public-gateway.yml syntax check failed."
-}
-Write-Host "[ok] playbook syntax"
-
-$lintTargets = @(
-    $playbook,
-    (Join-Path $repoRoot "playbooks/roles/add_caddy"),
-    (Join-Path $repoRoot "playbooks/roles/add_firewall"),
-    (Join-Path $repoRoot "playbooks/roles/add_vpn_gateway"),
-    (Join-Path $repoRoot "playbooks/roles/add_website"),
-    (Join-Path $repoRoot "playbooks/roles/add_monitoring"),
-    (Join-Path $repoRoot "playbooks/roles/add_vpn_client"),
-    (Join-Path $repoRoot "playbooks/roles/add_docker")
-)
-
-& ansible-lint @lintTargets
-if ($LASTEXITCODE -ne 0) {
-    throw "ansible-lint failed for the public gateway playbook and roles."
-}
-Write-Host "[ok] ansible-lint"
 
 Write-Host "public gateway configuration verification passed"

@@ -77,6 +77,7 @@ function Invoke-VaultEdit([string]$VaultPath) {
     # not TMPDIR. Set both so Ansible and the editor stay on tmpfs.
     $previousLocalTemp = $env:ANSIBLE_LOCAL_TEMP
     $previousTmpDir = $env:TMPDIR
+    $previousEditor = $env:EDITOR
     try {
         $env:ANSIBLE_LOCAL_TEMP = $vaultTempDirectory
         $env:TMPDIR = $vaultTempDirectory
@@ -89,6 +90,7 @@ function Invoke-VaultEdit([string]$VaultPath) {
     finally {
         Restore-EnvironmentVariable "ANSIBLE_LOCAL_TEMP" $previousLocalTemp
         Restore-EnvironmentVariable "TMPDIR" $previousTmpDir
+        Restore-EnvironmentVariable "EDITOR" $previousEditor
     }
 }
 
