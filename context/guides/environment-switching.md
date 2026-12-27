@@ -183,16 +183,13 @@ The `add_ansible_execution` role does not create `vault.yml` files on the execut
 
 `Set-Environment.ps1` refuses to copy a plaintext `vault.yml`. Encrypt it first with the active environment's password. (`Edit-Vault.ps1` auto-encrypts plaintext vault files)
 
-Use `Edit-Vault.ps1` inside the dev container to edit an existing vault. Select
-a vault by the name of its parent directory; tab-completion lists every
-available name, such as `all`, `proxmox`, and `restic1`:
+Use `Edit-Vault.ps1` inside the dev container to edit vault files.
+It uses the active environment's password through `tools/vault_pass.ps1` and sets
+`ANSIBLE_LOCAL_TEMP=/dev/shm` so the editor's plaintext copy stays on tmpfs. 
 
 ```bash
 pwsh Edit-Vault.ps1 restic1
 ```
-
-It uses the active environment's password through `tools/vault_pass.ps1` and sets
-`ANSIBLE_LOCAL_TEMP=/dev/shm` so the editor's plaintext copy stays on tmpfs. 
 
 ## Security notes
 

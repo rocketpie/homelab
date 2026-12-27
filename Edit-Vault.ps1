@@ -10,11 +10,20 @@ param(
             $repoRoot = $PSScriptRoot
             if ([string]::IsNullOrWhiteSpace($repoRoot)) { return }
 
+            $names = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
             Get-ChildItem -LiteralPath $repoRoot -Recurse -File -Filter "vault.yml" -ErrorAction SilentlyContinue |
-            Sort-Object FullName |
-            ForEach-Object { $_.Directory.Name } |
+            ForEach-Object { [void]$names.Add($_.Directory.Name) }
+
+            $inventoryHelper = Join-Path $repoRoot "tools/Read-Inventory.ps1"
+            if (Test-Path -LiteralPath $inventoryHelper -PathType Leaf) {
+                foreach ($hostName in @(& $inventoryHelper)) {
+                    [void]$names.Add([string]$hostName)
+                }
+            }
+
+            $names |
             Where-Object { $_ -like "$wordToComplete*" } |
-            Select-Object -Unique
+            Sort-Object
         })]
     [string]$Vault,
 
@@ -31,18 +40,16 @@ Set-Variable -Scope Script -Name 'vaultTempDirectory' -Value "/dev/shm"
 function Write-Help {
     Write-Host "Usage:"
     Write-Host "  pwsh Edit-Vault.ps1 <vault-name>"
-    Write-Host "  pwsh Edit-Vault.ps1 -Help"
     Write-Host ""
     Write-Host "Arguments:"
-    Write-Host "  <vault-name>           Parent directory name of a vault.yml, e.g. all, proxmox, restic1"
-    Write-Host "                         (tab-completion lists them all)"
+    Write-Host "  <vault-name>           Parent directory name of a host or vault.yml, e.g. restic1, gateway1 etc."
+    Write-Host "                         (tab-completion lists all vaults and hosts)"
     Write-Host ""
-    Write-Host "Options:"
-    Write-Host "  -Help                  Show this help (default)"
-    Write-Host ""
-    Write-Host "Automatically uses the active environment's vault password from tools/vault_pass.ps1."
-    Write-Host "Plaintext vault.yml files are encrypted with the active password before editing."
-    Write-Host "ANSIBLE_LOCAL_TEMP and TMPDIR are set to /dev/shm so the editor's plaintext copy stays on tmpfs."
+    Write-Host "Automatically:"
+    Write-Host " - uses tools/vault_pass.ps1."
+    Write-Host " - encrypts plaintext vault.yml files."
+    Write-Host " - uses '# vault.yml:' template comments to init missing vault.yml files."
+    Write-Host " - uses ANSIBLE_LOCAL_TEMP and TMPDIR to ensure the editor's plaintext copy stays on tmpfs."
     Write-Host ""
     Write-Host "Activate an environment on the container host first:"
     Write-Host "  pwsh Set-Environment.ps1 -Environment <name>"
@@ -69,7 +76,10 @@ function Invoke-VaultEdit([string]$VaultPath) {
     Ensure-ActiveVaultPassword
     Assert-TmpfsDirectory $vaultTempDirectory
 
-    if (-not (Test-EncryptedVault $resolvedVaultPath)) {
+    if (-not (Test-Path -LiteralPath $resolvedVaultPath -PathType Leaf)) {
+        Initialize-VaultFile $resolvedVaultPath
+    }
+    elseif (-not (Test-EncryptedVault $resolvedVaultPath)) {
         Protect-PlaintextVault $resolvedVaultPath
     }
 
@@ -97,6 +107,65 @@ function Invoke-VaultEdit([string]$VaultPath) {
 function Test-EncryptedVault([string]$Path) {
     $firstLine = Get-Content -LiteralPath $Path -TotalCount 1
     return $firstLine -like '$ANSIBLE_VAULT;*'
+}
+
+function Initialize-VaultFile([string]$Path) {
+    $relativePath = [System.IO.Path]::GetRelativePath($PSScriptRoot, $Path)
+    $vaultDirectory = Split-Path -Parent $Path
+    New-Item -ItemType Directory -Path $vaultDirectory -Force | Out-Null
+
+    $templateContent = Get-VaultTemplateContent -VaultDirectory $vaultDirectory
+    if ($null -eq $templateContent) {
+        $templateContent = ""
+    }
+
+    $encryptedLines = @($templateContent | & ansible-vault encrypt --vault-password-file $vaultPasswordScript --encrypt-vault-id default --output=-)
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to encrypt new vault '$relativePath'."
+    }
+    if ($encryptedLines.Count -eq 0) {
+        throw "ansible-vault returned no encrypted content for '$relativePath'."
+    }
+
+    Set-Content -LiteralPath $Path -Encoding utf8NoBOM -Value $encryptedLines
+    Write-Host "Created encrypted vault '$relativePath'."
+}
+
+function Get-VaultTemplateContent([string]$VaultDirectory) {
+    $targetFiles = @(
+        Get-ChildItem -LiteralPath $VaultDirectory -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -ne "vault.yml" -and $_.Extension -in @(".yml", ".yaml") } |
+        Sort-Object FullName
+    )
+
+    foreach ($targetFile in $targetFiles) {
+        $targetLines = [string[]](Get-Content -LiteralPath $targetFile.FullName)
+        $markerIndex = -1
+        for ($lineIndex = 0; $lineIndex -lt $targetLines.Length; $lineIndex++) {
+            if ($targetLines[$lineIndex].Trim() -eq "# vault.yml:") {
+                $markerIndex = $lineIndex
+                break
+            }
+        }
+        if ($markerIndex -lt 0) {
+            continue
+        }
+        if ($markerIndex -ge ($targetLines.Length - 1)) {
+            return ""
+        }
+
+        $templateLines = foreach ($line in $targetLines[($markerIndex + 1)..($targetLines.Length - 1)]) {
+            if ($line -match '^\s*# ?(.*)$') {
+                $Matches[1]
+            }
+            else {
+                $line
+            }
+        }
+        return ($templateLines -join "`n").TrimEnd()
+    }
+
+    return $null
 }
 
 function Protect-PlaintextVault([string]$Path) {
@@ -162,6 +231,11 @@ function Resolve-VaultPath([string]$Name) {
         throw "Vault name '$Name' is ambiguous. Use one of these paths:`n  $paths"
     }
 
+    $inventoryHost = @(Get-InventoryHostNames | Where-Object { $_ -eq $Name }) | Select-Object -First 1
+    if ($null -ne $inventoryHost) {
+        return Join-Path $PSScriptRoot "inventory/host_vars/$inventoryHost/vault.yml"
+    }
+
     # Also accept a repository-relative or absolute path when a parent name is
     # ambiguous or when the caller already knows the path.
     $candidatePath = if ([System.IO.Path]::IsPathRooted($Name)) {
@@ -186,8 +260,20 @@ function Resolve-VaultPath([string]$Name) {
         return $resolvedPath
     }
 
-    $availableNames = ($vaultFiles | ForEach-Object { $_.Directory.Name } | Select-Object -Unique) -join ", "
-    throw "Unknown vault '$Name'. Available vaults: $availableNames"
+    $availableNames = (@(
+            $vaultFiles | ForEach-Object { $_.Directory.Name }
+            Get-InventoryHostNames
+        ) | Select-Object -Unique) -join ", "
+    throw "Unknown vault or host '$Name'. Available names: $availableNames"
+}
+
+function Get-InventoryHostNames {
+    $inventoryHelper = Join-Path $PSScriptRoot "tools/Read-Inventory.ps1"
+    if (-not (Test-Path -LiteralPath $inventoryHelper -PathType Leaf)) {
+        return @()
+    }
+
+    return @(& $inventoryHelper)
 }
 
 function Ensure-ActiveVaultPassword {
