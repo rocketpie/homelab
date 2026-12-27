@@ -1,14 +1,13 @@
-# SSH Warning
+    # SSH Warning
 - /opt/ansible/venv/lib/python3.12/site-packages/ansible/_internal/_ssh/_ssh_agent.py:18: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
   from cryptography.hazmat.primitives.asymmetric.dsa import (
 
 -> ansible internal? ignore until fixed upstream 
 
-# VPN
+# Monitoring
 - monitoring exposure: no lan → public; lan + vpn.lan → vpn; lan only → internal. 
   relies on public gateways not having a LAN address.
   => we could add public (incl. co3d.eu) network ips, derive exposure and update the public dns using that.
-
 
 
 # long-term docker image update strategy?
@@ -17,12 +16,40 @@
     context/monitoring/Dockerfile: ARG GO_VERSION=1.27.5
 
 # guides/FAQ
-new help page with common issues to search for 
-- make all playbooks work on VMs available via ssh, regardless of provisioning by the homelab proxmox, or a cloud provider.
-    see eg. public-gateway-setup.md 
 
 # docs
 - rename context -> docs
+    docs/playbooks
+        rest-server-role
+        rclone-role
+        restic-client-role 
+        etc.
+
+    docs/guides -> how-to's for the user. 
+        FAQ
+        how the environment and tooling works (set-env, run, edit-vault etc.)
+        how to add a vm, or an app backup etc.
+    
+    docs/contributing
+        naming conventions, 
+        authoring-restore-scripts 
+        etc.
+
+    docs/history
+        llm-prompts, rollout logs, 
+
+    docs/
+        TODO-files.md
+        TODO-network/design.md
+
+    modules/
+        homelab-ca
+        autoinstall-iso-configs
+            srv/?
+        monitoring app
+        restic-client
+        restic-monitoring
+
 - move public-gateway-setup.md #Bootstrap SSH Access -> netcup-vm-provisioning, vm ssh bootstrap, etc. (and only refer to it)
 - scan all other guides for named hosts (for example gateway1/gateway2) and remove them unless they are clearly examples; guides should explain the role or process regardless of host names
 
