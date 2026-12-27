@@ -10,6 +10,10 @@ $linkCount = 0
 $issues = [System.Collections.Generic.List[string]]::new()
 
 function Main {
+    Test-MarkdownLinks-TargetFileAndAnchorResolve
+}
+
+function Test-MarkdownLinks-TargetFileAndAnchorResolve {
     $markdownFiles = @(
         Get-ChildItem -LiteralPath $repoRoot -Recurse -File -Filter "*.md" |
         Where-Object { $_.FullName -notmatch '[\\/]\.git[\\/]' } |

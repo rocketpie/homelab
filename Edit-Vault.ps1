@@ -103,7 +103,7 @@ function Protect-PlaintextVault([string]$Path) {
     $relativePath = [System.IO.Path]::GetRelativePath($PSScriptRoot, $Path)
     Write-Warning "Vault file '$relativePath' is not encrypted. Encrypting it with the active vault password before editing."
 
-    $encryptedLines = @(& ansible-vault encrypt $Path --vault-password-file $vaultPasswordScript --output=-)
+    $encryptedLines = @(& ansible-vault encrypt $Path --vault-password-file $vaultPasswordScript --encrypt-vault-id default --output=-)
     if ($LASTEXITCODE -ne 0) {
         throw "Failed to encrypt '$relativePath'."
     }

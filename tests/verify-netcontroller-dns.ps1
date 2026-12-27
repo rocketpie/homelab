@@ -3,25 +3,127 @@
 
 [CmdletBinding()]
 param(
-    [string]$Server = "127.0.0.1",
+    [string]$Server = "netcontroller1.lan",
     [string]$LocalTld = "lan",
     [string[]]$LocalNames = @("netcontroller1", "netcontroller2", "n2.pxe.lan"),
-    [string]$BlockedDomain = "",
+    [string]$BlockedDomain = "ads.1000seen.de",
     [switch]$SkipServiceChecks
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
+$script:results = New-Object System.Collections.Generic.List[object]
+
+function Main {
+    Test-Dig-Available
+
+    Write-Section "Resolver"
+    Write-Host "Server: $Server"
+    Write-Host "Local TLD: $LocalTld"
+
+    Test-UnboundServiceAndConfig-Active
+    Test-RecursiveDns-Resolves
+    Test-LocalDns-Resolves
+    Test-BlockedDomain-Blocked
+    Test-DnsChecks-Passed
+}
+
+function Test-Dig-Available {
+    if (-not (Get-Command "dig" -ErrorAction SilentlyContinue)) {
+        throw "Missing dependency: 'dig' not found on PATH."
+    }
+}
+
+function Test-UnboundServiceAndConfig-Active {
+    if ($SkipServiceChecks -or $Server -ne "127.0.0.1") {
+        return
+    }
+
+    Write-Section "Service Checks"
+
+    try {
+        & systemctl is-active unbound | Out-Null
+        $active = $LASTEXITCODE -eq 0
+        $script:results.Add([pscustomobject]@{
+                Name = "unbound"
+                Type = "service"
+                Passed = $active
+                Details = if ($active) { "systemctl reports active" } else { "systemctl did not report active" }
+            })
+    }
+    catch {
+        $script:results.Add([pscustomobject]@{
+                Name = "unbound"
+                Type = "service"
+                Passed = $false
+                Details = $_.Exception.Message
+            })
+    }
+
+    try {
+        & unbound-checkconf | Out-Null
+        $configOk = $LASTEXITCODE -eq 0
+        $script:results.Add([pscustomobject]@{
+                Name = "unbound-checkconf"
+                Type = "config"
+                Passed = $configOk
+                Details = if ($configOk) { "configuration is valid" } else { "configuration check failed" }
+            })
+    }
+    catch {
+        $script:results.Add([pscustomobject]@{
+                Name = "unbound-checkconf"
+                Type = "config"
+                Passed = $false
+                Details = $_.Exception.Message
+            })
+    }
+}
+
+function Test-RecursiveDns-Resolves {
+    Write-Section "Recursive DNS"
+    $script:results.Add((Get-QueryAnswerResult -Name "google.com" -Type "A"))
+    $script:results.Add((Get-QueryAnswerResult -Name "google.com" -Type "AAAA"))
+    $script:results.Add((Get-QueryAnswerResult -Name "cloudflare.com" -Type "NS"))
+}
+
+function Test-LocalDns-Resolves {
+    Write-Section "Local DNS"
+    foreach ($name in $LocalNames) {
+        $script:results.Add((Get-LocalRecordResult -Name $name))
+    }
+}
+
+function Test-BlockedDomain-Blocked {
+    if ([string]::IsNullOrWhiteSpace($BlockedDomain)) {
+        return
+    }
+
+    Write-Section "Blocklist"
+    $script:results.Add((Get-BlockedRecordResult -Name $BlockedDomain))
+}
+
+function Test-DnsChecks-Passed {
+    Write-Section "Results"
+    foreach ($result in $script:results) {
+        Show-Result -Result $result
+    }
+
+    $failed = @($script:results | Where-Object { -not $_.Passed })
+    Write-Host ""
+    if ($failed.Count -eq 0) {
+        Write-Host "All DNS checks passed."
+        exit 0
+    }
+
+    Write-Host ("{0} DNS check(s) failed." -f $failed.Count)
+    exit 1
+}
+
 function Write-Section([string]$Title) {
     Write-Host ""
     Write-Host "== $Title =="
-}
-
-function Test-Command([string]$Name) {
-    if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
-        throw "Missing dependency: '$Name' not found on PATH."
-    }
 }
 
 function Get-DigLines([string[]]$Arguments) {
@@ -48,7 +150,7 @@ function Get-DigShort([string]$Name, [string]$Type, [switch]$Tcp) {
     }
 }
 
-function Test-QueryHasAnswer([string]$Name, [string]$Type) {
+function Get-QueryAnswerResult([string]$Name, [string]$Type) {
     $udpResult = Get-DigShort -Name $Name -Type $Type
     $tcpResult = Get-DigShort -Name $Name -Type $Type -Tcp
     $ok = ($udpResult.ExitCode -eq 0 -and $udpResult.Answers.Count -gt 0) -or ($tcpResult.ExitCode -eq 0 -and $tcpResult.Answers.Count -gt 0)
@@ -82,12 +184,12 @@ function Test-QueryHasAnswer([string]$Name, [string]$Type) {
     }
 }
 
-function Test-LocalRecord([string]$Name) {
+function Get-LocalRecordResult([string]$Name) {
     $fqdn = if ($Name.Contains(".")) { $Name } else { "$Name.$LocalTld" }
-    return Test-QueryHasAnswer -Name $fqdn -Type "A"
+    return Get-QueryAnswerResult -Name $fqdn -Type "A"
 }
 
-function Test-BlockedRecord([string]$Name) {
+function Get-BlockedRecordResult([string]$Name) {
     $result = Get-DigLines @($Name, "A", "+time=2", "+tries=1")
     $lines = $result.Lines
     $statusLine = $lines | Where-Object { $_ -match "status:" } | Select-Object -First 1
@@ -120,82 +222,4 @@ function Show-Result([pscustomobject]$Result) {
     Write-Host ("{0} {1} {2} - {3}" -f $prefix, $Result.Name, $Result.Type, $Result.Details)
 }
 
-Test-Command "dig"
-
-$results = New-Object System.Collections.Generic.List[object]
-
-Write-Section "Resolver"
-Write-Host "Server: $Server"
-Write-Host "Local TLD: $LocalTld"
-
-if (-not $SkipServiceChecks -and $Server -eq "127.0.0.1") {
-    Write-Section "Service Checks"
-
-    try {
-        & systemctl is-active unbound | Out-Null
-        $active = $LASTEXITCODE -eq 0
-        $results.Add([pscustomobject]@{
-                Name = "unbound"
-                Type = "service"
-                Passed = $active
-                Details = if ($active) { "systemctl reports active" } else { "systemctl did not report active" }
-            })
-    }
-    catch {
-        $results.Add([pscustomobject]@{
-                Name = "unbound"
-                Type = "service"
-                Passed = $false
-                Details = $_.Exception.Message
-            })
-    }
-
-    try {
-        & unbound-checkconf | Out-Null
-        $configOk = $LASTEXITCODE -eq 0
-        $results.Add([pscustomobject]@{
-                Name = "unbound-checkconf"
-                Type = "config"
-                Passed = $configOk
-                Details = if ($configOk) { "configuration is valid" } else { "configuration check failed" }
-            })
-    }
-    catch {
-        $results.Add([pscustomobject]@{
-                Name = "unbound-checkconf"
-                Type = "config"
-                Passed = $false
-                Details = $_.Exception.Message
-            })
-    }
-}
-
-Write-Section "Recursive DNS"
-$results.Add((Test-QueryHasAnswer -Name "google.com" -Type "A"))
-$results.Add((Test-QueryHasAnswer -Name "google.com" -Type "AAAA"))
-$results.Add((Test-QueryHasAnswer -Name "cloudflare.com" -Type "NS"))
-
-Write-Section "Local DNS"
-foreach ($name in $LocalNames) {
-    $results.Add((Test-LocalRecord -Name $name))
-}
-
-if (-not [string]::IsNullOrWhiteSpace($BlockedDomain)) {
-    Write-Section "Blocklist"
-    $results.Add((Test-BlockedRecord -Name $BlockedDomain))
-}
-
-Write-Section "Results"
-foreach ($result in $results) {
-    Show-Result -Result $result
-}
-
-$failed = @($results | Where-Object { -not $_.Passed })
-Write-Host ""
-if ($failed.Count -eq 0) {
-    Write-Host "All DNS checks passed."
-    exit 0
-}
-
-Write-Host ("{0} DNS check(s) failed." -f $failed.Count)
-exit 1
+Main

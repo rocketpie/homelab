@@ -27,7 +27,7 @@ function Test-EncryptedVault([string]$Path) {
 }
 
 function Protect-PlaintextVault([string]$Path) {
-    $encryptedLines = @(& ansible-vault encrypt $Path --vault-password-file $vaultPasswordFile --output=-)
+    $encryptedLines = @(& ansible-vault encrypt $Path --vault-password-file $vaultPasswordFile --encrypt-vault-id default --output=-)
     if ($LASTEXITCODE -ne 0) {
         throw "Failed to encrypt '$Path'."
     }
@@ -115,7 +115,7 @@ foreach ($targetFile in $targetFiles) {
 
     # Encrypt before the file is created so a plaintext vault never hits disk.
     $encryptedLines = @(
-        $vaultTemplateContent | & ansible-vault encrypt --vault-password-file $vaultPasswordFile --output=-
+        $vaultTemplateContent | & ansible-vault encrypt --vault-password-file $vaultPasswordFile --encrypt-vault-id default --output=-
     )
     if ($LASTEXITCODE -ne 0) {
         throw "Failed to encrypt the new vault file for '$($targetFile.FullName)'."

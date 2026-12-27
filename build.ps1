@@ -19,6 +19,7 @@ function Main {
     Sync-VaultTemplateComments
     Invoke-PlaybookSyntaxChecks
     Invoke-ResticInventoryChecks
+    Invoke-InventoryPlaceholderChecks
     Invoke-Tests
 
     $vaultExcludes = Get-ChildItem -Path $PSScriptRoot -Recurse -Filter "vault.yml" -File |
@@ -78,7 +79,63 @@ function Invoke-Tests {
     & (Join-Path $PSScriptRoot "tests/verify-public-deploy-script.ps1")
 
     Write-Host "Checking public gateway configuration..."
-    & (Join-Path $PSScriptRoot "tests/verify-public-gateway-config.ps1") -AllowPlaceholders
+    & (Join-Path $PSScriptRoot "tests/verify-public-gateway-config.ps1")
+}
+
+function Invoke-InventoryPlaceholderChecks {
+    Write-Host "Checking inventory vars for example placeholders..."
+    $inventoryRoot = Join-Path $PSScriptRoot "inventory"
+    $yamlFiles = Get-ChildItem -LiteralPath $inventoryRoot -Recurse -File -Include *.yml,*.yaml | Sort-Object FullName
+    $foundPlaceholder = $false
+
+    foreach ($yamlFile in $yamlFiles) {
+        $relativePath = Get-RelativeRepoPath -Path $yamlFile.FullName
+        $lineNumber = 0
+        foreach ($line in (Get-CheckedYamlLines -Path $yamlFile.FullName)) {
+            $lineNumber++
+            if ((Remove-YamlComment -Line $line) -notmatch '(?i)example') {
+                continue
+            }
+            $foundPlaceholder = $true
+            Write-Warning "${relativePath}:${lineNumber}: inventory var contains 'example': $($line.Trim())"
+        }
+    }
+
+    if (-not $foundPlaceholder) {
+        Write-Host "[ok] inventory vars have no example placeholders"
+    }
+}
+
+function Get-CheckedYamlLines([string]$Path) {
+    $firstLine = Get-Content -LiteralPath $Path -TotalCount 1
+    if ($firstLine -like '$ANSIBLE_VAULT;*') {
+        $decryptedLines = & ansible-vault view $Path --vault-password-file $vaultPasswordScript
+        if ($LASTEXITCODE -ne 0) {
+            throw "Failed to decrypt $(Get-RelativeRepoPath -Path $Path) for placeholder check."
+        }
+        return @($decryptedLines)
+    }
+    return @(Get-Content -LiteralPath $Path)
+}
+
+function Remove-YamlComment([string]$Line) {
+    $inSingleQuote = $false
+    $inDoubleQuote = $false
+    for ($index = 0; $index -lt $Line.Length; $index++) {
+        $character = $Line[$index]
+        if ($character -eq "'" -and -not $inDoubleQuote) {
+            $inSingleQuote = -not $inSingleQuote
+        }
+        elseif ($character -eq '"' -and -not $inSingleQuote) {
+            $inDoubleQuote = -not $inDoubleQuote
+        }
+        elseif ($character -eq '#' -and -not $inSingleQuote -and -not $inDoubleQuote) {
+            if ($index -eq 0 -or [char]::IsWhiteSpace($Line[$index - 1])) {
+                return $Line.Substring(0, $index)
+            }
+        }
+    }
+    return $Line
 }
 
 function Get-InventoryGroupHostNames {
