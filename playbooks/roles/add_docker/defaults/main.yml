@@ -25,16 +25,16 @@ add_docker_reverse_proxy_enabled: "{{ add_docker_reverse_proxy_bindings | length
 add_docker_reverse_proxy_bind_port: 80
 add_docker_reverse_proxy_tls_bind_port: 443
 add_docker_reverse_proxy_backend_host_default: 127.0.0.1
-add_docker_reverse_proxy_ca_cert_src: "{{ playbook_dir }}/../context/homelab-ca/ca.crt"
+add_docker_reverse_proxy_ca_cert_src: "{{ playbook_dir }}/../modules/homelab-ca/ca.crt"
 add_docker_reverse_proxy_tls_cert_name: "{{ inventory_hostname }}"
 add_docker_reverse_proxy_tls_cert_src: >-
   {{
-    playbook_dir ~ '/../context/homelab-ca/client/' ~
+    playbook_dir ~ '/../modules/homelab-ca/client/' ~
     add_docker_reverse_proxy_tls_cert_name ~ '.crt'
   }}
 add_docker_reverse_proxy_tls_key_src: >-
   {{
-    playbook_dir ~ '/../context/homelab-ca/client/' ~
+    playbook_dir ~ '/../modules/homelab-ca/client/' ~
     add_docker_reverse_proxy_tls_cert_name ~ '.key'
   }}
 add_docker_haproxy_service_name: haproxy

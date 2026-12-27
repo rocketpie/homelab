@@ -29,7 +29,7 @@ RUN apt-get update -o Acquire::Retries=2 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Install the Go toolchain used by context/monitoring. Keep GOTOOLCHAIN=local so
+# Install the Go toolchain used by modules/monitoring. Keep GOTOOLCHAIN=local so
 # the image does not silently download a different toolchain at build time.
 RUN set -eux; \
     arch="$(dpkg --print-architecture)"; \

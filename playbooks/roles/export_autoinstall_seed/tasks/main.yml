@@ -127,7 +127,7 @@
     fail_msg: >-
       autoinstall_start_server_script is not set. Define it in a local file such as
       inventory/group_vars/all/autoinstall-local.yml, for example:
-      autoinstall_start_server_script: "srv/Start-CaddyServer.ps1"
+      autoinstall_start_server_script: "modules/autoinstall-iso-config/srv/Start-CaddyServer.ps1"
   when: export_autoinstall_seed_http_check.status | default(0) != 200
 
 - name: Resolve autoinstall seed server launcher path

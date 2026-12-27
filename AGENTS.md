@@ -12,13 +12,18 @@ Keep changes focused and minimal. The best code is the code never written. Solve
 
 ## Directories
 
-- [`context/guides/`](context/guides/) for human-oriented guides, workflows, and helper assets
+- [`docs/guides/`](docs/guides/) for human-oriented how-to guides and workflows
   Current workflow notes worth checking:
-  - `context/guides/pwsh-ansible-workflow.md` for the dev container + `pwsh` execution flow
-  - `context/guides/naming-conventions.md` for playbook, role, and variable naming rules
+  - `docs/guides/pwsh-ansible-workflow.md` for the dev container + `pwsh` execution flow
+  - `docs/guides/environment-switching.md` for environments and the host/container secret boundary
 
-- [`context/llm/`](context/llm/) for concise LLM-oriented context and summaries
-- implementation notes that should be reusable across sessions
+- [`docs/playbooks/`](docs/playbooks/) for playbook and role reference documentation
+- [`docs/contributing/`](docs/contributing/) for contributor conventions and authoring guidance
+  - `docs/contributing/naming-conventions.md` for playbook, role, and variable naming rules
+  - `docs/contributing/authoring-restore-scripts.md` for restore wrapper requirements
+- [`docs/history/`](docs/history/) for decision records, implementation notes, and LLM-oriented summaries
+- [`docs/network/`](docs/network/) for network design and access-model documentation
+- [`modules/`](modules/) for companion code and assets (`homelab-ca`, `autoinstall-iso-config`, `monitoring`, `host-monitoring`, `restic-client`, `restic-monitoring`)
 
 - [`inventory/`](inventory/) contains inventory, group vars, and host vars
 - [`playbooks/`](playbooks/) contains playbooks and roles
@@ -39,14 +44,14 @@ Keep changes focused and minimal. The best code is the code never written. Solve
 
 ## When Updating Docs
 
-- When adding durable project knowledge, prefer `context/` over bloating this or other general purpose files.
+- When adding durable project knowledge, prefer `docs/` over bloating this or other general purpose files.
 - document how and why (how-to-use, intent, reasoning or tradeoffs). don't repeat what the code does.
 - never document twice. Put it in one doc and only refer to it from everywhere else.
 
-Update `context/` when:
+Update `docs/` when:
 
 - a workflow becomes stable enough to reuse
 - a repo rule or constraint should be preserved for future sessions
 - a non-obvious infrastructure assumption was uncovered during implementation
 
-Keep `AGENTS.md` short. Put durable detail in `context/`.
+Keep `AGENTS.md` short. Put durable detail in `docs/`.

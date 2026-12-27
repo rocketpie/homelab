@@ -30,7 +30,7 @@ add_host_monitoring_upgrade_service: apt-daily-upgrade.service
 
 add_host_monitoring_repo_root: "{{ playbook_dir | dirname }}"
 add_host_monitoring_source_dir: >-
-  {{ add_host_monitoring_repo_root }}/context/host-monitoring
+  {{ add_host_monitoring_repo_root }}/modules/host-monitoring
 add_host_monitoring_local_binary: >-
   {{ add_host_monitoring_source_dir }}/.build/host-monitoring
 

@@ -43,7 +43,7 @@ add_restic_monitoring_env_dir: >-
 
 add_restic_monitoring_repo_root: "{{ playbook_dir | dirname }}"
 add_restic_monitoring_source_dir: >-
-  {{ add_restic_monitoring_repo_root }}/context/restic-monitoring
+  {{ add_restic_monitoring_repo_root }}/modules/restic-monitoring
 add_restic_monitoring_local_binary: >-
   {{ add_restic_monitoring_source_dir }}/.build/restic-monitoring
 

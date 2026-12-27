@@ -24,7 +24,7 @@ add_monitoring_repo_root: "{{ playbook_dir | dirname }}"
 add_monitoring_app_version: "0.1.0"
 add_monitoring_app_image: "rackview:{{ add_monitoring_app_version }}"
 add_monitoring_app_container_name: rackview
-add_monitoring_app_source_dir: "{{ add_monitoring_repo_root }}/context/monitoring"
+add_monitoring_app_source_dir: "{{ add_monitoring_repo_root }}/modules/monitoring"
 add_monitoring_app_local_binary: "{{ add_monitoring_app_source_dir }}/.build/rackview"
 add_monitoring_app_build_dir: "{{ add_monitoring_project_dir }}/app-src"
 add_monitoring_app_listen_host: 127.0.0.1

@@ -60,7 +60,7 @@ Without an active environment it fails with instructions to use Set-Environment.
 Playbooks that target more than one host fail unless `-Limit` is supplied.
 Use `-Limit all` to target all applicable hosts. 
 Localhost playbooks such as `add-vm.yml` actively prompt for the target VM.
-[read why](context/llm/vm-name-prompting.md).
+[read why](docs/history/vm-name-prompting.md).
 
 ## Interactive SSH helper
 For an interactive SSH session, use `ssh-connect.ps1`. It reads `ansible_user`
@@ -75,7 +75,7 @@ pwsh ssh-connect.ps1 -Help
 Extra arguments are passed to `ssh`, for example
 `./ssh-connect.ps1 gateway1 -A` or `./ssh-connect.ps1 gateway1 uptime`.
 
-See [`context/guides/environment-switching.md`](context/guides/environment-switching.md)
+See [`docs/guides/environment-switching.md`](docs/guides/environment-switching.md)
 for the host/container secret boundary and the `Set-Environment.ps1` workflow.
 
 ## Verification
