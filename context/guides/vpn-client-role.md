@@ -83,4 +83,15 @@ This matters because `wg-quick` registers every `DNS =` entry with
 overlay addresses such as the netcontrollers (`10.13.0.9`, `10.13.0.10`) and
 that overlay path is unhealthy, `.lan` lookups fail even though the LAN
 resolver is configured correctly. Hosts on the home LAN should use the LAN
-resolver; the VPN DNS entries are intended for road-warrior clients.
+resolver; the VPN DNS entries are intended for road-warrior clients only.
+
+## Handshake Watchdog
+
+WireGuard periodically re-handshakes, but doesn't re-resolve the configured hostname.
+
+To follow endpoint dns changes, The role installs `wg-client-watchdog.timer`.
+It restarts `wg-quick@<interface>` when the newest peer handshake is too old.
+This re-resolves the endpoint and reapplies the DNS hooks.
+
+To make a stale handshake a reliable failure signal on idle tunnels, the role
+requires the tunnel to be continually active, or `PersistentKeepalive` to be configured.

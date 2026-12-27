@@ -117,8 +117,56 @@
         state: "{{ 'present' if add_vpn_client_split_dns_domains | length > 0 else 'absent' }}"
       notify: Restart WireGuard client
 
+    - name: Warn when WireGuard client config lacks PersistentKeepalive
+      ansible.builtin.debug:
+        msg: >-
+          WARNING: add_vpn_client_config for {{ inventory_hostname }} has no
+          PersistentKeepalive entry; the handshake watchdog may restart the
+          tunnel while it is idle. Set PersistentKeepalive in the client
+          profile if that is not desired.
+      when: >-
+        add_vpn_client_config
+        | regex_search('(?im)^[ \t]*PersistentKeepalive[ \t]*=')
+        is none
+      changed_when: false
+
     - name: Ensure WireGuard client service is enabled and started
       ansible.builtin.systemd_service:
         name: "{{ add_vpn_client_service_name }}"
         enabled: true
         state: started
+
+    - name: Install WireGuard client watchdog script
+      ansible.builtin.template:
+        src: wg-client-watchdog.sh.j2
+        dest: "{{ add_vpn_client_watchdog_script_path }}"
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install WireGuard client watchdog service unit
+      ansible.builtin.template:
+        src: wg-client-watchdog.service.j2
+        dest: "/etc/systemd/system/{{ add_vpn_client_watchdog_service_name }}"
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload systemd
+
+    - name: Install WireGuard client watchdog timer unit
+      ansible.builtin.template:
+        src: wg-client-watchdog.timer.j2
+        dest: "/etc/systemd/system/{{ add_vpn_client_watchdog_timer_name }}"
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload systemd
+
+    - name: Flush handlers before configuring WireGuard client watchdog timer
+      ansible.builtin.meta: flush_handlers
+
+    - name: Ensure WireGuard client watchdog timer is enabled and started
+      ansible.builtin.systemd_service:
+        name: "{{ add_vpn_client_watchdog_timer_name }}"
+        enabled: "{{ add_vpn_client_watchdog_enabled | bool }}"
+        state: "{{ 'started' if (add_vpn_client_watchdog_enabled | bool) else 'stopped' }}"

@@ -1,0 +1,11 @@
+[Unit]
+Description=Check the WireGuard VPN client handshake periodically
+
+[Timer]
+OnBootSec={{ add_vpn_client_watchdog_on_boot_sec }}
+OnUnitActiveSec={{ add_vpn_client_watchdog_on_unit_active_sec }}
+Persistent=true
+Unit={{ add_vpn_client_watchdog_service_name }}
+
+[Install]
+WantedBy=timers.target

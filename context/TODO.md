@@ -1,17 +1,10 @@
-
-# Build / CI
-- warn when vault files do not contain all required host template items (yaml schema?)
-
-
-
 # SSH Warning
 - /opt/ansible/venv/lib/python3.12/site-packages/ansible/_internal/_ssh/_ssh_agent.py:18: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
   from cryptography.hazmat.primitives.asymmetric.dsa import (
 
+-> ansible internal? ignore until fixed upstream 
 
 # VPN
-- Restart the WireGuard client service (`wg-quick@co3d`) daily at 05:00 on every host managed by `add_vpn_client`, via a systemd timer in the role. The periodic restart should help mitigate required client restarts on VPN gateway update.
-
 - regarding VPN dns and split tunneling:
   I can edit the client profiles and the default in the wg-easy admin ui. 
   is there a way in wg-easy to do this profile-based or the like?

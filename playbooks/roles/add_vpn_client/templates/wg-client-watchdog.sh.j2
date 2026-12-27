@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+interface="{{ add_vpn_client_interface_name }}"
+service="{{ add_vpn_client_service_name }}"
+max_age="{{ add_vpn_client_watchdog_max_handshake_age_sec }}"
+
+latest_handshake="$(
+  wg show "$interface" latest-handshakes 2>/dev/null |
+    awk '{ if ($2 > max) max = $2 } END { print max + 0 }'
+)" || latest_handshake=0
+
+if [[ "$latest_handshake" -eq 0 ]]; then
+  echo "no recent WireGuard handshake recorded on $interface; restarting $service"
+  systemctl restart "$service"
+  exit 0
+fi
+
+age="$(( $(date +%s) - latest_handshake ))"
+if (( age > max_age )); then
+  echo "WireGuard handshake on $interface is ${age}s old; restarting $service"
+  systemctl restart "$service"
+else
+  echo "WireGuard handshake on $interface is ${age}s old; healthy"
+fi

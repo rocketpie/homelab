@@ -21,3 +21,14 @@ add_vpn_client_split_dns_domains: []
 # default resolver, which can break .lan lookups when the tunnel or the
 # overlay DNS peer is unhealthy. Strip it unless a host explicitly opts in.
 add_vpn_client_use_vpn_dns: false
+
+# wg-quick resolves the endpoint and applies DNS/hooks only at service start.
+# Check the handshake periodically and restart when it has gone stale, for
+# example after the VPN gateway endpoint DNS record moved to a new host.
+add_vpn_client_watchdog_enabled: true
+add_vpn_client_watchdog_script_path: /usr/local/bin/wg-client-watchdog
+add_vpn_client_watchdog_service_name: wg-client-watchdog.service
+add_vpn_client_watchdog_timer_name: wg-client-watchdog.timer
+add_vpn_client_watchdog_on_boot_sec: 5m
+add_vpn_client_watchdog_on_unit_active_sec: 30m
+add_vpn_client_watchdog_max_handshake_age_sec: 600
