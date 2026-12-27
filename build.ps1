@@ -294,7 +294,6 @@ function Invoke-ResticInventoryChecks {
     }
 }
 
-# TODO: is there a better way for templating or validating vault.yml files? schema validation?
 function Sync-VaultTemplateComments {
     $vaultFiles = Get-ChildItem -Path $PSScriptRoot -Recurse -Filter "vault.yml" -File | Sort-Object FullName
     foreach ($vaultFile in $vaultFiles) {
@@ -304,8 +303,10 @@ function Sync-VaultTemplateComments {
             continue
         }
 
-        $commentLines = Get-VaultTemplateCommentLines -VaultFilePath $vaultFile.FullName
         foreach ($targetFile in $targetFiles) {
+            $commentLines = Get-VaultTemplateCommentLines `
+                -VaultFilePath $vaultFile.FullName `
+                -TargetFilePath $targetFile.FullName
             Update-VaultTemplateCommentBlock `
                 -VaultFilePath $vaultFile.FullName `
                 -TargetFilePath $targetFile.FullName `
@@ -327,11 +328,27 @@ function Get-VaultTemplateTargetFiles([string]$VaultFilePath) {
     Sort-Object FullName
 }
 
-function Get-VaultTemplateCommentLines([string]$VaultFilePath) {
+function Get-VaultTemplateCommentLines(
+    [string]$VaultFilePath,
+    [string]$TargetFilePath
+) {
     $vaultContent = Get-VaultTemplateSourceContent -VaultFilePath $VaultFilePath
-    $sanitizedYaml = @($vaultContent | & $ansiblePython $vaultTemplateRendererScript) -join "`n"
-    if ($LASTEXITCODE -ne 0) {
-        throw "Failed to build vault template comment for $(Get-RelativeRepoPath -Path $VaultFilePath)"
+    $existingTemplate = Get-ExistingVaultTemplateContent -TargetFilePath $TargetFilePath
+    $previousExistingTemplate = $env:HOMELAB_VAULT_TEMPLATE
+    try {
+        $env:HOMELAB_VAULT_TEMPLATE = $existingTemplate
+        $sanitizedYaml = @($vaultContent | & $ansiblePython $vaultTemplateRendererScript) -join "`n"
+        if ($LASTEXITCODE -ne 0) {
+            throw "Failed to build vault template comment for $(Get-RelativeRepoPath -Path $TargetFilePath) from $(Get-RelativeRepoPath -Path $VaultFilePath)"
+        }
+    }
+    finally {
+        if ($null -eq $previousExistingTemplate) {
+            Remove-Item -Path "Env:HOMELAB_VAULT_TEMPLATE" -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:HOMELAB_VAULT_TEMPLATE = $previousExistingTemplate
+        }
     }
 
     $commentLines = [System.Collections.Generic.List[string]]::new()
@@ -348,6 +365,32 @@ function Get-VaultTemplateCommentLines([string]$VaultFilePath) {
     }
 
     return $commentLines.ToArray()
+}
+
+function Get-ExistingVaultTemplateContent([string]$TargetFilePath) {
+    $targetLines = [string[]](Get-Content -LiteralPath $TargetFilePath)
+    $markerIndex = -1
+    for ($lineIndex = 0; $lineIndex -lt $targetLines.Length; $lineIndex++) {
+        if ($targetLines[$lineIndex].Trim() -eq "# vault.yml:") {
+            $markerIndex = $lineIndex
+            break
+        }
+    }
+
+    if ($markerIndex -lt 0 -or $markerIndex -ge ($targetLines.Length - 1)) {
+        return ""
+    }
+
+    $templateLines = foreach ($line in $targetLines[($markerIndex + 1)..($targetLines.Length - 1)]) {
+        if ($line -match '^\s*# ?(.*)$') {
+            $Matches[1]
+        }
+        else {
+            $line
+        }
+    }
+
+    return ($templateLines -join "`n").TrimEnd()
 }
 
 function Get-VaultTemplateSourceContent([string]$VaultFilePath) {

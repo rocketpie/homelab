@@ -45,28 +45,9 @@ Examples:
 - `configure_disks_mounts`
 - `export_autoinstall_seed_vm_users`
 
-## Vault Variables
-
-Keep all secrets in a `vault.yml`.
-Add a template comment at the bottom of the relevant `host.yml` / `users.yml` or `any-other-yml`:
-
-eg. restic1/host.yml:
-```yaml
-...
-# vault.yml:
-# add_restic_server_htpasswd_entries:
-#   - user: "archivar"
-#     password: "REST_SERVER_PASSWORD_HERE"
-```
-
-`build.ps1` can regenerate these `# vault.yml:` template comments from the
-local sibling `vault.yml` files by replacing every secret value with a static
-placeholder while preserving the surrounding YAML layout, including blank lines
-and block-scalar markers such as `|`. Keep the marker at the bottom of the
-target file so the sync step can replace the whole block reliably.
-
 ## General Notes
 
+- Vault variables and template comments follow [vault-templating.md](vault-templating.md).
 - Keep file and directory paths relative to the repository root or the current file.
 - Prefer consistent verb choice across related playbooks and roles.
 - Guides and human-facing documentation under `context/guides/` should be

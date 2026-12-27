@@ -36,9 +36,9 @@ Example template for `inventory/host_vars/restic1/host.yml`:
 add_rclone_remote_path: "pCloud:restic1"
 
 # vault.yml:
-# add_rclone_remote_config_content: |
+# add_rclone_remote_config_content: | # vault-redact: template
 #   [pCloud]
 #   type = pcloud
-#   token = {"access_token":"...","token_type":"bearer","expiry":"0001-01-01T00:00:00Z"}
+#   token = {"access_token":"SECRET_VALUE_HERE","token_type":"bearer","expiry":"0001-01-01T00:00:00Z"}
 #   hostname = eapi.pcloud.com
 ```

@@ -24,20 +24,20 @@ add_caddy_routes:
 #   SECRET_VALUE_HERE
 #
 # add_restic_client_repository_credentials:
-#   monitoring:
-#     rest_username: "SECRET_VALUE_HERE"
-#     rest_password: "SECRET_VALUE_HERE"
-#     repository_password: "SECRET_VALUE_HERE"
-#   vpn-gateway:
-#     rest_username: "SECRET_VALUE_HERE"
-#     rest_password: "SECRET_VALUE_HERE"
-#     repository_password: "SECRET_VALUE_HERE"
+#    monitoring:
+#      rest_username: "SECRET_VALUE_HERE"
+#      rest_password: "SECRET_VALUE_HERE"
+#      repository_password: "SECRET_VALUE_HERE"
+#    vpn-gateway:
+#      rest_username: "SECRET_VALUE_HERE"
+#      rest_password: "SECRET_VALUE_HERE"
+#      repository_password: "SECRET_VALUE_HERE"
 #
 # add_monitoring_app_kuma_api_key: "SECRET_VALUE_HERE"
-# add_monitoring_smtp:
-#   host: smtp.example.org
+# add_monitoring_smtp: # vault-redact: template
+#   host: "SECRET_VALUE_HERE"
 #   port: 465
 #   scheme: smtps
-#   user: user@example.org
-#   pass: "12345"
+#   user: "SECRET_VALUE_HERE"
+#   pass: "SECRET_VALUE_HERE"
 #   from: "Homelab Monitoring <monitoring@co3d.eu>"
