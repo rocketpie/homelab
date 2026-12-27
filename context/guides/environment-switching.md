@@ -173,15 +173,9 @@ literal values.
 
 ## Creating and updating vaults
 
-Use `Initialize-VaultTemplates.ps1` to create missing vaults from the template comments. It also encrypts any existing plaintext `vault.yml` under `inventory/`. New files are directly encrypted using the active vault password.
-
-```bash
-pwsh tools/Initialize-VaultTemplates.ps1
-```
-
 The `add_ansible_execution` role does not create `vault.yml` files on the execution VM. synchronize your environment store there instead;
 
-`Set-Environment.ps1` refuses to copy a plaintext `vault.yml`. Encrypt it first with the active environment's password. (`Edit-Vault.ps1` auto-encrypts plaintext vault files)
+`Set-Environment.ps1` refuses to copy a plaintext `vault.yml`. (`Edit-Vault.ps1` auto-encrypts the plaintext vault being edited)
 
 Use `Edit-Vault.ps1` inside the dev container to edit vault files.
 It uses the active environment's password through `tools/vault_pass.ps1` and sets

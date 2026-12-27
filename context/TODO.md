@@ -33,11 +33,6 @@ new help page with common issues to search for
 - make all playbooks work on VMs available via ssh, regardless of provisioning by the homelab proxmox, or a cloud provider.
     see eg. public-gateway-setup.md 
 
-# Edit-Vault
- - unify Init into Edit.
- autocomplete existing vault names and missing one's where a template comment exists.
- - when editing a missing vault, only then initialize from the template.
-
 # docs
 - rename context -> docs
 - move public-gateway-setup.md #Bootstrap SSH Access -> netcup-vm-provisioning, vm ssh bootstrap, etc. (and only refer to it)

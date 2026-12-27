@@ -1,11 +1,6 @@
 #!/usr/bin/env pwsh
 #Requires -Version 7
 
-# Verifies that Edit-Vault.ps1 encrypts a plaintext vault.yml with the active
-# vault password, runs the ansible-vault edit flow, leaves the decrypted content
-# unchanged, and creates missing inventory host vaults (from the host's vault
-# template comment or empty). A no-op "nano" stub shadows the real editor so
-# the ansible-vault edit test completes non-interactively.
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"

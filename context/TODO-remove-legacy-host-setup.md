@@ -57,8 +57,7 @@ Docs and wording: [`README.md`](../README.md),
 [`tests/troubleshoot-devcontainer-network.sh`](../tests/troubleshoot-devcontainer-network.sh).
 
 `vault_pass.ps1` is **not** legacy. It is the vault-password-file plugin used by
-`build.ps1`, `tools/Initialize-VaultTemplates.ps1`, and manual `ansible-vault`
-commands. It stays.
+`build.ps1` and manual `ansible-vault` commands. It stays.
 
 ## Decisions (confirmed)
 
@@ -189,8 +188,6 @@ commands. It stays.
   - Replace the helper wrappers:
     - `homelab-run` -> `devcontainer up --workspace-folder <repo> && devcontainer exec --workspace-folder <repo> -- pwsh ./run.ps1 "$@"`
     - `homelab-lint` -> same pattern with `./build.ps1`
-    - `homelab-init-vaults` -> same pattern with
-      `./tools/Initialize-VaultTemplates.ps1 -RepoRoot .`
     - `homelab-install` -> delete
   - Update `playbooks/add-ansible-execution.yml` metadata if the role no longer
     installs the toolchain.

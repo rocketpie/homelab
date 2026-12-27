@@ -212,14 +212,6 @@
               ~ '\ndevcontainer up --workspace-folder . >/dev/null && '
               ~ 'devcontainer exec --workspace-folder . -- '
               ~ 'pwsh ./build.ps1 "$@"\n'
-          },
-          {
-            'name': 'homelab-init-vaults',
-            'content': '#!/usr/bin/env bash\nset -euo pipefail\ncd '
-              ~ (add_ansible_execution_repo_dir | quote)
-              ~ '\ndevcontainer up --workspace-folder . >/dev/null && '
-              ~ 'devcontainer exec --workspace-folder . -- '
-              ~ 'pwsh ./tools/Initialize-VaultTemplates.ps1 -RepoRoot . "$@"\n'
           }
         ]
         + (
