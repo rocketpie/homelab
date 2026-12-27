@@ -20,6 +20,7 @@ function Main {
     Invoke-PlaybookSyntaxChecks
     Invoke-ResticInventoryChecks
     Invoke-MarkdownLinkChecks
+    Invoke-RunTargetSelectionChecks
 
     $vaultExcludes = Get-ChildItem -Path $PSScriptRoot -Recurse -Filter "vault.yml" -File |
     ForEach-Object {
@@ -64,6 +65,11 @@ function Invoke-PlaybookSyntaxChecks {
 function Invoke-MarkdownLinkChecks {
     Write-Host "Checking markdown links..."
     & (Join-Path $PSScriptRoot "tests/verify-markdown-links.ps1")
+}
+
+function Invoke-RunTargetSelectionChecks {
+    Write-Host "Checking run.ps1 target selection..."
+    & (Join-Path $PSScriptRoot "tests/verify-run-target-selection.ps1")
 }
 
 function Get-InventoryGroupHostNames {

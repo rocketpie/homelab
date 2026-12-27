@@ -12,7 +12,8 @@ Use it when you want a Linux control node inside the lab that can:
 
 ## Provisioning Flow
 
-1. Provision the VM itself with `playbooks/add-vm.yml` and `vm_name=admin1`
+1. Provision the VM itself with `pwsh run.ps1 add-vm.yml` and enter `admin1`
+   at the VM prompt
 2. Configure the execution environment with `playbooks/add-ansible-execution.yml`
 
 The `add_ansible_execution` role:

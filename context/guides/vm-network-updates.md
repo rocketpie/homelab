@@ -17,7 +17,9 @@ Changing `autoinstall_*` values only affects future autoinstall renders by itsel
 
 ## Targeting
 
-- The playbook targets hosts from the `vm` inventory group.
+- The playbook starts with a `localhost` selection play, so `run.ps1` sees only
+  `localhost` and does not require `-Limit`.
+- The play selects from the `vm` inventory group.
 - When prompted, enter a single VM name such as `dockerhost2` to update one
   host first, or press Enter to update all affected VMs.
 

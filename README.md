@@ -49,13 +49,18 @@ pwsh Set-Environment.ps1 -Environment <name>
 Then, inside the dev container:
 
 ```bash
-pwsh run.ps1 <playbook> [-Limit <host>] [-Tags <tag>] [-Debug]
+pwsh run.ps1 <playbook> [-Limit <host>[,<host>] | -Limit all] [-Tags <tag>] [-Debug]
 pwsh run.ps1 -Help
 ```
 
-`run.ps1` tab-completes the playbook name and injects the active environment's vault
-password, SSH agent socket, and public key. 
+`run.ps1` tab-completes playbook names and `-Limit` inventory hosts, and injects
+the active environment's vault password, SSH agent socket, and public key.
 Without an active environment it fails with instructions to use Set-Environment.
+
+Playbooks that target more than one host fail unless `-Limit` is supplied.
+Use `-Limit all` to target all applicable hosts. 
+Localhost playbooks such as `add-vm.yml` actively prompt for the target VM.
+[read why](context/llm/vm-name-prompting.md).
 
 ## Interactive SSH helper
 For an interactive SSH session, use `ssh-connect.ps1`. It reads `ansible_user`
@@ -83,6 +88,7 @@ pwsh tests/verify-public-gateway-config.ps1
 pwsh tests/verify-public-deploy-script.ps1
 pwsh tests/verify-edit-vault-encrypt.ps1
 pwsh tests/verify-vault-template-render.ps1
+pwsh tests/verify-run-target-selection.ps1
 ```
 
 `build.ps1` remains the lint and syntax-check entrypoint and also syncs vault template comments:

@@ -66,15 +66,14 @@ function Write-Help {
     Write-Host ""
     Write-Host "Options:"
     Write-Host "  -Help                  Show this help (default)"
-    Write-Host "  -Limit                 Pass an Ansible host limit, e.g. -Limit gateway1"
+    Write-Host "  -Limit                 Pass or require an Ansible host limit, e.g. -Limit gateway1"
     Write-Host "  -Tags                  Pass Ansible task tags, e.g. -Tags restic_users"
     Write-Host "  -Debug                 Run ansible-playbook with -v"
     Write-Host ""
     Write-Host "This is a convenience wrapper around ansible-playbook. For the current pwsh session it:"
-    Write-Host "  - accepts tab-completion for playbook names"
+    Write-Host "  - tab-completes playbook names and -Limit inventory hosts"
     Write-Host "  - requires an active environment published by Set-Environment.ps1"
-    Write-Host "  - uses the host ssh-agent socket, the tmpfs vault password, and the"
-    Write-Host "    environment's Ansible public key from ~/.homelab-active/"
+    Write-Host "  - uses the host ssh-agent socket and the tmpfs vault password."
     Write-Host ""
     Write-Host "Activate an environment on the container host first:"
     Write-Host "  pwsh Set-Environment.ps1 -Environment <name>"
@@ -149,6 +148,76 @@ function Use-ActiveEnvironment($State) {
     }
 }
 
+function ConvertFrom-AnsibleListHostsOutput([string]$Output) {
+    $seen = [System.Collections.Generic.HashSet[string]]::new()
+    $inHosts = $false
+    $hostsIndent = -1
+
+    foreach ($line in ($Output -split "\r?\n")) {
+        if ($line -match '^(\s*)hosts \(\d+\):\s*$') {
+            $hostsIndent = $Matches[1].Length
+            $inHosts = $true
+            continue
+        }
+        if (-not $inHosts) {
+            continue
+        }
+
+        if ([string]::IsNullOrWhiteSpace($line)) {
+            continue
+        }
+
+        $indent = $line.Length - $line.TrimStart().Length
+        if ($indent -le $hostsIndent) {
+            $inHosts = $false
+            continue
+        }
+
+        [void]$seen.Add($line.Trim())
+    }
+
+    return @($seen | Sort-Object)
+}
+
+function Invoke-CapturedProcess([string]$FilePath, [string[]]$Arguments) {
+    $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+    $startInfo.FileName = $FilePath
+    $startInfo.UseShellExecute = $false
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    foreach ($argument in $Arguments) {
+        $startInfo.ArgumentList.Add($argument)
+    }
+
+    $process = [System.Diagnostics.Process]::new()
+    try {
+        $process.StartInfo = $startInfo
+        [void]$process.Start()
+        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+        $stderrTask = $process.StandardError.ReadToEndAsync()
+        $process.WaitForExit()
+        return [pscustomobject]@{
+            ExitCode       = $process.ExitCode
+            StandardOutput = $stdoutTask.GetAwaiter().GetResult()
+            StandardError  = $stderrTask.GetAwaiter().GetResult()
+        }
+    }
+    finally {
+        $process.Dispose()
+    }
+}
+
+function Format-ListHostsResult($Result) {
+    $sections = @()
+    if (-not [string]::IsNullOrWhiteSpace($Result.StandardOutput)) {
+        $sections += "stdout:`n$($Result.StandardOutput.TrimEnd())"
+    }
+    if (-not [string]::IsNullOrWhiteSpace($Result.StandardError)) {
+        $sections += "stderr:`n$($Result.StandardError.TrimEnd())"
+    }
+    return ($sections -join "`n")
+}
+
 function Invoke-Playbook([string]$PlaybookName, [string[]]$Limit, [string[]]$Tags) {
     Require-Command "ansible-playbook"
 
@@ -169,12 +238,6 @@ function Invoke-Playbook([string]$PlaybookName, [string[]]$Limit, [string[]]$Tag
     }
 
     $ansibleArgs = @("-i", $inventory, $playbookPath)
-    if ($null -ne $Limit -and $Limit.Count -gt 0) {
-        $ansibleArgs += @("--limit", ($Limit -join ","))
-    }
-    if ($null -ne $Tags -and $Tags.Count -gt 0) {
-        $ansibleArgs += @("--tags", ($Tags -join ","))
-    }
     $activeVaultPasswordFile = Get-ActiveRuntimePath $activeEnvironment "vaultPasswordFile" "hostVaultPasswordFile"
     if (-not [string]::IsNullOrWhiteSpace($activeVaultPasswordFile)) {
         if (-not (Test-Path -LiteralPath $activeVaultPasswordFile)) {
@@ -191,6 +254,40 @@ function Invoke-Playbook([string]$PlaybookName, [string[]]$Limit, [string[]]$Tag
         $extraVars['ansible_admin_ssh_public_key'] = $activeEnvironment.sshPublicKey
     }
     $ansibleArgs += @("--extra-vars", ($extraVars | ConvertTo-Json -Compress))
+
+    $hasLimit = $null -ne $Limit -and $Limit.Count -gt 0
+    if ($hasLimit) {
+        $ansibleArgs += @("--limit", ($Limit -join ","))
+    }
+    else {
+        $discoveryResult = Invoke-CapturedProcess -FilePath "ansible-playbook" -Arguments (@($ansibleArgs) + "--list-hosts")
+        $listHostsOutput = Format-ListHostsResult $discoveryResult
+
+        if ($discoveryResult.ExitCode -ne 0) {
+            throw "Target discovery failed for '$PlaybookName' (ansible-playbook --list-hosts exited $($discoveryResult.ExitCode)).`n$listHostsOutput"
+        }
+
+        $discoveredHosts = @(ConvertFrom-AnsibleListHostsOutput -Output $discoveryResult.StandardOutput)
+        if ($discoveredHosts.Count -eq 0) {
+            throw "Playbook '$PlaybookName' matched no hosts; refusing to run.`n$listHostsOutput"
+        }
+        if ($discoveredHosts.Count -gt 1) {
+            $hostLines = ($discoveredHosts | ForEach-Object { "  $_" }) -join "`n"
+            throw @"
+Playbook '$PlaybookName' targets $($discoveredHosts.Count) hosts:
+$hostLines
+
+Pass -Limit <host[,host]> or -Limit all to choose targets, then rerun.
+
+--list-hosts output:
+$listHostsOutput
+"@
+        }
+    }
+
+    if ($null -ne $Tags -and $Tags.Count -gt 0) {
+        $ansibleArgs += @("--tags", ($Tags -join ","))
+    }
 
     if ($debugEnabled) {
         Write-Host "Debug enabled: forwarding -v to ansible-playbook"
