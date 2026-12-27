@@ -571,7 +571,7 @@ advisory page.
       `127.0.0.1:3002` and reserve the name from website publishing.
 - [x] Generate the declared inventory identically on every monitoring host and
       include it in the snapshot; no per-host declaration difference.
-- [ ] Decide the SMTP relay. It must be reachable without the VPN, otherwise a
+- [x] Decide the SMTP relay. It must be reachable without the VPN, otherwise a
       tunnel outage also locks people out.
 - [x] Build the app image from the controller-compiled binary and add the
       `app` service to `/opt/monitoring/docker-compose.yml` on loopback.
@@ -583,10 +583,8 @@ advisory page.
 - [x] Add the Kuma `/metrics` reader and map `host/<id>` and
       `host/<id>/<service>` monitors to rack lights.
 - [x] Confirm that the app consumes only Kuma `/metrics` and the JSON contracts on localhost.
-- [ ] Keep Kuma admin private; the app is the only public surface.
-- [ ] Verify that the app can be rebuilt or upgraded without restarting Kuma or
-      losing sessions. The auth test covers the session half; the deploy test is
-      still missing.
+- [ ] Verify that the app can be rebuilt or upgraded without losing sessions. 
+      The auth test covers the session half; the deploy test is still missing.
 
 ## Open decisions
 
