@@ -76,9 +76,10 @@ overlay addresses `10.13.0.9` and `10.13.0.10`). `wg-quick` registers that with
 over the overlay. If the overlay DNS peer is unreachable, LAN name resolution
 times out even though the netplan resolver is correct. This was observed on
 `dockerhost2` as `lookup backup.lan on 127.0.0.53 ... i/o timeout` while Unbound
-was healthy. LAN hosts must keep their LAN resolver; the `add_vpn_client` role
-now strips `DNS =` from the rendered config unless the host sets
-`add_vpn_client_use_vpn_dns: true`.
+was healthy. LAN hosts must keep their LAN resolver; remove `DNS =` from LAN
+host profiles. `build.ps1` and `add_vpn_client` warn when a LAN host config
+still has one. Split DNS can still scope the VPN DNS servers to specific
+domains via `add_vpn_client_split_dns_domains`.
 
 ## Model C — split-horizon DNS
 

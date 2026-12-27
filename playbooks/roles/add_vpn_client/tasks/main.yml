@@ -60,12 +60,10 @@
     - name: Validate split DNS inputs
       ansible.builtin.assert:
         that:
-          - not (add_vpn_client_use_vpn_dns | bool)
           - add_vpn_client_split_dns_servers | length > 0
         fail_msg: >-
           add_vpn_client_split_dns_domains requires a DNS = line in the
-          WireGuard client config and must not be combined with
-          add_vpn_client_use_vpn_dns.
+          WireGuard client config.
       when: add_vpn_client_split_dns_domains | length > 0
 
     - name: Install WireGuard client package
@@ -84,18 +82,7 @@
 
     - name: Install WireGuard client config
       ansible.builtin.copy:
-        content: |
-          {{
-            (
-              add_vpn_client_config
-              if (add_vpn_client_use_vpn_dns | bool)
-              else (
-                add_vpn_client_config
-                | regex_replace('(?im)^[ \t]*DNS[ \t]*=.*(?:\r?\n|$)', '')
-              )
-            )
-            | trim
-          }}
+        content: "{{ add_vpn_client_config }}"
         dest: "{{ add_vpn_client_config_path }}"
         owner: root
         group: root
@@ -116,6 +103,24 @@
         mode: "0600"
         state: "{{ 'present' if add_vpn_client_split_dns_domains | length > 0 else 'absent' }}"
       notify: Restart WireGuard client
+
+    - name: Warn when a LAN host WireGuard config contains a DNS line
+      ansible.builtin.debug:
+        msg: >-
+          WARNING: {{ inventory_hostname }} has a LAN address but
+          add_vpn_client_config contains a DNS = line. Remove DNS = from the
+          VPN client profile for LAN hosts to prevent DNS resolution issues.
+      when:
+        - add_vpn_client_config | regex_search('(?im)^[ \t]*DNS[ \t]*=') is not none
+        - >-
+          (
+            (network | default({})).keys()
+            | reject('equalto', 'vpn.lan')
+            | select('match', '(^|\\.)lan$')
+            | list
+            | length
+          ) > 0
+      changed_when: false
 
     - name: Warn when WireGuard client config lacks PersistentKeepalive
       ansible.builtin.debug:

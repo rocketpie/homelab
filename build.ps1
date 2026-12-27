@@ -19,6 +19,7 @@ function Main {
     Sync-VaultTemplateComments
     Invoke-PlaybookSyntaxChecks
     Invoke-ResticInventoryChecks
+    Invoke-VpnClientDnsChecks
     Invoke-InventoryPlaceholderChecks
     Invoke-Tests
 
@@ -291,6 +292,60 @@ function Invoke-ResticInventoryChecks {
                 Write-Warning "restic_client host '$hostName' repository '$name' targets '$repositoryName' but no host in the inventory has a matching add_restic_retention_repositories entry."
             }
         }
+    }
+}
+
+function Invoke-VpnClientDnsChecks {
+    $inventory = Join-Path $PSScriptRoot "inventory/hosts.yml"
+    $inventoryJson = & ansible-inventory -i $inventory --vault-password-file $vaultPasswordScript --list | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $null -eq $inventoryJson) {
+        Write-Warning "Could not read inventory for VPN client DNS checks."
+        return
+    }
+
+    $hostvarsProperty = $inventoryJson.PSObject.Properties["_meta"]
+    if ($null -eq $hostvarsProperty -or $null -eq $hostvarsProperty.Value) {
+        Write-Warning "Inventory output has no _meta.hostvars for VPN client DNS checks."
+        return
+    }
+
+    $hostvars = $hostvarsProperty.Value.PSObject.Properties["hostvars"].Value
+    $foundWarning = $false
+    foreach ($hostVariable in $hostvars.PSObject.Properties) {
+        $hostName = $hostVariable.Name
+        $hostVars = $hostVariable.Value
+
+        $networkProperty = $hostVars.PSObject.Properties["network"]
+        if ($null -eq $networkProperty -or $null -eq $networkProperty.Value) {
+            continue
+        }
+
+        $lanNetworks = @()
+        foreach ($suffix in $networkProperty.Value.PSObject.Properties.Name) {
+            if ($suffix -eq "vpn.lan") {
+                continue
+            }
+            if ($suffix -eq "lan" -or $suffix -like "*.lan") {
+                $lanNetworks += "$suffix=$($networkProperty.Value.PSObject.Properties[$suffix].Value)"
+            }
+        }
+        if ($lanNetworks.Count -eq 0) {
+            continue
+        }
+
+        $config = Get-InventoryHostVar -Hostvars $hostvars -HostName $hostName -Name "add_vpn_client_config"
+        if ([string]::IsNullOrWhiteSpace([string]$config)) {
+            continue
+        }
+
+        if ([string]$config -match '(?im)^[ \t]*DNS[ \t]*=') {
+            $foundWarning = $true
+            Write-Warning "Host '$hostName' has a LAN address ($($lanNetworks -join ', ')) but add_vpn_client_config contains a DNS = line. Remove DNS = from the VPN client profile for LAN hosts to prevent DNS resolution issues."
+        }
+    }
+
+    if (-not $foundWarning) {
+        Write-Host "[ok] LAN host VPN client configs have no DNS = entries"
     }
 }
 

@@ -44,9 +44,7 @@ add_monitoring_restore_script_path: /usr/local/sbin/monitoring-restore
 add_monitoring_restic_service_name: restic-backup-monitoring.service
 add_monitoring_vpn_interface: co3d
 
-# Extra /etc/hosts entries for names that resolve only through the VPN. The
-# WireGuard client role strips DNS by default so public DNS survives a tunnel
-# outage; these entries keep internal names usable without VPN DNS.
+# Extra /etc/hosts entries; these entries keep internal names usable without VPN DNS.
 add_monitoring_vpn_hosts: []
 
 # Pin the 2.x line. The latest tag still points at Uptime Kuma 1.x, and the

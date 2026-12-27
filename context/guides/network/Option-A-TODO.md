@@ -110,8 +110,8 @@ Option A means:
 - If the overlay DNS peer is unreachable, LAN lookups time out even though the
   netplan resolver is healthy. On `dockerhost2` this surfaced as
   `lookup backup.lan on 127.0.0.53 ... i/o timeout`.
-- LAN hosts must keep their LAN resolver. `add_vpn_client` now strips `DNS =`
-  from the rendered config unless `add_vpn_client_use_vpn_dns: true` is set.
+- LAN hosts must keep their LAN resolver. `build.ps1` and the `add_vpn_client`
+  play warn when a LAN host has a `DNS =` line in its vaulted config.
 - Road-warrior DNS is separate: it still needs a reachable resolver over the
   tunnel, either through client-to-client forwarding or under the site-link
   model.

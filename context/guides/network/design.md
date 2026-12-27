@@ -375,9 +375,8 @@ This applies to road-warrior clients. A LAN host that still runs a per-host
 WireGuard client must keep its netplan resolver: a pushed `DNS =` line makes
 `systemd-resolved` default-route `.lan` queries over the overlay, which breaks
 LAN name resolution when the overlay DNS peer is unhealthy. The
-`add_vpn_client` role strips `DNS =` by default for this reason; opt in with
-`add_vpn_client_use_vpn_dns: true` only when the tunnel really must provide the
-host's resolver.
+`add_vpn_client` role copies the config as-is, so `build.ps1` and the play warn
+when a host with a LAN address has a `DNS =` line in its vaulted config.
 
 ### Client-to-client
 

@@ -5,14 +5,9 @@
 -> ansible internal? ignore until fixed upstream 
 
 # VPN
-- regarding VPN dns and split tunneling:
-  I can edit the client profiles and the default in the wg-easy admin ui. 
-  is there a way in wg-easy to do this profile-based or the like?
-  dns only for road-warrior clients?
-
 - monitoring exposure: no lan → public; lan + vpn.lan → vpn; lan only → internal. 
   relies on public gateways not having a LAN address.
-  => we could add publich (incl. co3d.eu) network ips, derive exposure and update the public dns using that.
+  => we could add public (incl. co3d.eu) network ips, derive exposure and update the public dns using that.
 
 
 
