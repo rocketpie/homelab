@@ -10,12 +10,10 @@
   => we could add public (incl. co3d.eu) network ips, derive exposure and update the public dns using that.
 
 
-# long-term docker image update strategy?
+# long-term ansible, docker image, go etc. update strategy?
 - go
     .devcontainer/Dockerfile: ARG GO_VERSION=1.27.5
     modules/monitoring/Dockerfile: ARG GO_VERSION=1.27.5
-
-# guides/FAQ
 
 # renaming:
     'kea' inventory role -> 'dhcp'
@@ -37,7 +35,7 @@
     - make sure to check if all existing repos on the host 
       have a matching local restic client repo for retention
     
-# rclone sync
+## rclone sync
     - admin script should be interactive
     - show status, log path, timer interval, last run time and result,
     - option to actvivate / deactivate
@@ -70,14 +68,6 @@
         - Unify one Powershell restic-client.ps1 script to be used on windows and ubuntu servers. 
           make powershell a dependency on ubuntu servers / restic client play. 
         - client script should log backup and retention output.
-
-# retention service     
-    - refactor:
-        - use restic client as a dependency, but disable timer / snapshot automation
-        - instead, use timer / RunRetention automation
-        - for add_restic_client_repositories, just use the local rest-server locations
-        - leave path empty, so snapshot / restore won't work
-        - admin script is just the restic client script
 
 
 # add-docker 
