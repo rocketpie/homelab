@@ -174,3 +174,6 @@
         node: "{{ proxmox_vm_match.node }}"
         vmid: "{{ vm.vmid }}"
         state: absent
+
+    - name: Best-effort cleanup of this VM's autoinstall seed ISO
+      ansible.builtin.include_tasks: tasks/remove-vm-seed-iso.yml

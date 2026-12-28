@@ -29,7 +29,7 @@ observed inventory/SBOM, not this declaration.
 
 It is written with `0644` files under a `0755` directory so the app can read it.
 It is regenerated on every deployment and is not part of backup or restore. 
-See [`docs/history/monitoring-inventory-export.md`](monitoring-inventory-export.md).
+See [`docs/history/monitoring-inventory-export.md`](../history/monitoring-inventory-export.md).
 
 
 ## Is it up, running and actually working?

@@ -223,6 +223,26 @@
     state: present
   register: add_proxmox_vm_create_result
 
+- name: Remove local autoinstall seed files after VM creation
+  block:
+    - name: Remove local autoinstall seed directory
+      ansible.builtin.file:
+        path: "{{ export_autoinstall_seed_directory }}"
+        state: absent
+
+    - name: Remove local autoinstall seed ISO
+      ansible.builtin.file:
+        path: "{{ export_autoinstall_seed_iso_path }}"
+        state: absent
+  rescue:
+    - name: Warn that local autoinstall seed files need manual cleanup
+      ansible.builtin.debug:
+        msg: >-
+          WARNING: VM {{ vm_name }} was created, but its local autoinstall seed
+          files could not be fully removed. Remove
+          {{ export_autoinstall_seed_directory }} and
+          {{ export_autoinstall_seed_iso_path }} from the controller manually.
+
 - name: Start VM to start autoinstall
   community.proxmox.proxmox_kvm:
     api_host: "{{ proxmox_api_host }}"
@@ -285,46 +305,6 @@
       ide2: "{{ add_proxmox_vm_config_after_cdrom_removal.json.data.ide2 | default('missing') }}"
       ide3: "{{ add_proxmox_vm_config_after_cdrom_removal.json.data.ide3 | default('missing') }}"
       scsi0: "{{ add_proxmox_vm_config_after_cdrom_removal.json.data.scsi0 | default('missing') }}"
-
-- name: Remove uploaded autoinstall seed ISO from Proxmox ISO storage
-  ansible.builtin.uri:
-    url: >-
-      https://{{ proxmox_api_host }}:8006/api2/json/nodes/{{
-      add_proxmox_vm_provision_node }}/storage/{{ proxmox_api_iso_storage }}/content/{{
-      add_proxmox_vm_seed_iso_volid | urlencode }}
-    method: DELETE
-    headers:
-      Authorization: "PVEAPIToken={{ proxmox_api_user }}!{{ proxmox_api_token_id }}={{ proxmox_api_token_secret }}"
-    validate_certs: "{{ proxmox_api_verify_ssl }}"
-    return_content: true
-  register: add_proxmox_vm_seed_delete_result
-  changed_when: true
-
-- name: Wait for uploaded autoinstall seed ISO removal task
-  ansible.builtin.uri:
-    url: >-
-      https://{{ proxmox_api_host }}:8006/api2/json/nodes/{{
-      add_proxmox_vm_provision_node }}/tasks/{{
-      add_proxmox_vm_seed_delete_result.json.data | urlencode }}/status
-    method: GET
-    headers:
-      Authorization: "PVEAPIToken={{ proxmox_api_user }}!{{ proxmox_api_token_id }}={{ proxmox_api_token_secret }}"
-    validate_certs: "{{ proxmox_api_verify_ssl }}"
-    return_content: true
-  register: add_proxmox_vm_seed_delete_status
-  changed_when: false
-  until: add_proxmox_vm_seed_delete_status.json.data.status | default('') == 'stopped'
-  retries: 30
-  delay: 1
-  when:
-    - >-
-      (
-        (
-          (add_proxmox_vm_seed_delete_result.json | default({})).data
-          | default('')
-          | string
-        ) is match('^UPID:')
-      )
 
 - name: Show extra disk config payload
   ansible.builtin.debug:

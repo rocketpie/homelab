@@ -83,5 +83,3 @@ Keep target selection inside the playbooks via `ansible.builtin.pause`:
   name or pressing Enter for all VMs.
 - `remove-vm.yml` also has a destructive confirmation prompt, separate from
   target selection.
-- `autoinstall_default_vm_name` is currently only a commented example in
-  `inventory/group_vars/all/autoinstall.yml`.

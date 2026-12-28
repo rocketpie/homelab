@@ -49,7 +49,7 @@ Autoinstall-related global vars were moved to all, because the role runs on loca
 
 The HTTP seed vars and Caddy startup behavior described in this historical
 note were replaced by per-VM NoCloud seed ISOs; see
-[`docs/guides/vm-autoinstall.md`](../guides/vm-autoinstall.md).
+[`docs/guides/ubuntu-autoinstall-iso.md`](../guides/ubuntu-autoinstall-iso.md).
 
 Proxmox vars
 Cluster/global Proxmox vars include things like:

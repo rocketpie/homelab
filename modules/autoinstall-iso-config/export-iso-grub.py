@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """
-Export all GRUB-related config files from a bootable ISO into ./iso,
-preserving their relative paths.
+Export all GRUB-related config files from a bootable ISO into a directory
+named after the input ISO, preserving relative paths.
 
 Examples:
   python export-iso-grub.py --input debian.iso
@@ -186,7 +186,11 @@ def write_manifest(dest_root: Path, iso_paths: list[str], debug: bool = False) -
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", required=True, type=Path)
-    parser.add_argument("--dest", type=Path, default=Path("./iso"))
+    parser.add_argument(
+        "--dest",
+        type=Path,
+        help="destination directory (default: ./<input-iso-name-without-extension>)",
+    )
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--debug-list", action="store_true")
     parser.add_argument("--debug", action="store_true")
@@ -195,6 +199,8 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    if args.dest is None:
+        args.dest = Path(args.input.stem)
 
     debug_print(args.debug, f"python executable: {sys.executable}")
     debug_print(args.debug, f"python version: {sys.version}")

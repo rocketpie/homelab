@@ -64,4 +64,4 @@ The role installs these in the repo owner's home directory:
 
 VM provisioning builds a per-VM NoCloud seed ISO and attaches it to the VM as a
 second CD-ROM. No seed HTTP server, Docker container, or execution-host helper
-is needed. See [VM autoinstall](vm-autoinstall.md).
+is needed. See the [`add-vm.yml` playbook guide](../playbooks/add-vm.md).

@@ -31,7 +31,7 @@ Autoinstall config installs/enables qemu-guest-agent + openssh-server, creates a
 * start VM
 * when install finishes, VM powers off
 * Ansible polls Proxmox until VM is stopped
-* remove attached installer and seed CD-ROMs and delete the uploaded seed ISO
+* remove attached installer and seed CD-ROMs
 * boot the VM
 * remove any old SSH host key for that address with ssh-keygen -R
 * adds VM to in-memory inventory with relaxed first-connect SSH options; no

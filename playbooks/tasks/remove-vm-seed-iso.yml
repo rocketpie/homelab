@@ -1,0 +1,93 @@
+- name: Remove this VM's generated seed ISO when present
+  block:
+    - name: Materialize expected autoinstall seed ISO volume ID
+      ansible.builtin.set_fact:
+        remove_vm_seed_iso_expected_volid: >-
+          {{ proxmox_api_iso_storage }}:iso/{{ vm_name }}-seed.iso
+
+    - name: Query ISO storage for this VM's autoinstall seed ISO
+      ansible.builtin.uri:
+        url: >-
+          https://{{ proxmox_api_host }}:8006/api2/json/nodes/{{
+          autoinstall_provision_proxmox_node }}/storage/{{
+          proxmox_api_iso_storage }}/content
+        method: GET
+        headers:
+          Authorization: "PVEAPIToken={{ proxmox_api_user }}!{{ proxmox_api_token_id }}={{ proxmox_api_token_secret }}"
+        validate_certs: "{{ proxmox_api_verify_ssl }}"
+        return_content: true
+      register: remove_vm_seed_iso_content
+      changed_when: false
+
+    - name: Materialize matching seed ISO volume ID
+      ansible.builtin.set_fact:
+        remove_vm_seed_iso_volid: >-
+          {{
+            (remove_vm_seed_iso_content.json.data | default([]))
+            | selectattr('volid', 'defined')
+            | selectattr('volid', 'equalto', remove_vm_seed_iso_expected_volid)
+            | map(attribute='volid')
+            | first
+            | default('')
+          }}
+
+    - name: Delete this VM's autoinstall seed ISO from Proxmox storage
+      ansible.builtin.uri:
+        url: >-
+          https://{{ proxmox_api_host }}:8006/api2/json/nodes/{{
+          autoinstall_provision_proxmox_node }}/storage/{{
+          proxmox_api_iso_storage }}/content/{{ remove_vm_seed_iso_volid | urlencode }}
+        method: DELETE
+        headers:
+          Authorization: "PVEAPIToken={{ proxmox_api_user }}!{{ proxmox_api_token_id }}={{ proxmox_api_token_secret }}"
+        validate_certs: "{{ proxmox_api_verify_ssl }}"
+        return_content: true
+      register: remove_vm_seed_iso_delete_result
+      changed_when: true
+      when: remove_vm_seed_iso_volid | length > 0
+
+    - name: Wait for autoinstall seed ISO deletion task
+      ansible.builtin.uri:
+        url: >-
+          https://{{ proxmox_api_host }}:8006/api2/json/nodes/{{
+          autoinstall_provision_proxmox_node }}/tasks/{{
+          remove_vm_seed_iso_delete_result.json.data | urlencode }}/status
+        method: GET
+        headers:
+          Authorization: "PVEAPIToken={{ proxmox_api_user }}!{{ proxmox_api_token_id }}={{ proxmox_api_token_secret }}"
+        validate_certs: "{{ proxmox_api_verify_ssl }}"
+        return_content: true
+      register: remove_vm_seed_iso_delete_status
+      changed_when: false
+      until: remove_vm_seed_iso_delete_status.json.data.status | default('') == 'stopped'
+      failed_when: >-
+        remove_vm_seed_iso_delete_status.json.data.status | default('') == 'stopped'
+        and remove_vm_seed_iso_delete_status.json.data.exitstatus | default('') != 'OK'
+      retries: 30
+      delay: 1
+      when:
+        - remove_vm_seed_iso_volid | length > 0
+        - >-
+          (
+            (
+              (remove_vm_seed_iso_delete_result.json | default({})).data
+              | default('')
+              | string
+            ) is match('^UPID:')
+          )
+
+    - name: Report that no generated seed ISO exists
+      ansible.builtin.debug:
+        msg: >-
+          No per-VM seed ISO was found for {{ vm_name }}; skipping seed cleanup.
+          This is expected for VMs created before per-VM seed ISOs were used.
+      when: remove_vm_seed_iso_volid | length == 0
+
+  rescue:
+    - name: Warn that seed ISO cleanup did not complete
+      ansible.builtin.debug:
+        msg: >-
+          WARNING: VM {{ vm_name }} was destroyed, but its seed ISO cleanup
+          did not complete. Check Proxmox storage for
+          {{ proxmox_api_iso_storage }}:iso/{{ vm_name }}-seed.iso and remove
+          it manually if it remains. The VM removal play will continue.
