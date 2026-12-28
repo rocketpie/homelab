@@ -57,7 +57,9 @@
       - test_proxmox_api_permissions_response.json.data['/storage/' ~ proxmox_api_vm_storage]['Datastore.Audit'] | default(0) | int == 1
 
       - test_proxmox_api_permissions_response.json.data['/storage/' ~ proxmox_api_iso_storage] is defined
+      - test_proxmox_api_permissions_response.json.data['/storage/' ~ proxmox_api_iso_storage]['Datastore.Allocate'] | default(0) | int == 1
       - test_proxmox_api_permissions_response.json.data['/storage/' ~ proxmox_api_iso_storage]['Datastore.AllocateSpace'] | default(0) | int == 1
+      - test_proxmox_api_permissions_response.json.data['/storage/' ~ proxmox_api_iso_storage]['Datastore.AllocateTemplate'] | default(0) | int == 1
       - test_proxmox_api_permissions_response.json.data['/storage/' ~ proxmox_api_iso_storage]['Datastore.Audit'] | default(0) | int == 1
 
       - test_proxmox_api_permissions_response.json.data['/vms'] is defined
@@ -77,7 +79,11 @@
       - test_proxmox_api_permissions_response.json.data['/vms']['VM.Monitor'] | default(0) | int == 1
       - test_proxmox_api_permissions_response.json.data['/vms']['VM.PowerMgmt'] | default(0) | int == 1
 
-    fail_msg: "Proxmox API token is missing one or more permissions required for VM creation"
+    fail_msg: >-
+      Proxmox API token is missing one or more permissions required for VM
+      creation and per-VM autoinstall seed ISO upload/cleanup. Rerun
+      playbooks/add-proxmox-api-user-ansible.yml to grant PVEDatastoreAdmin on
+      the ISO storage.
 
 - name: Assert token has required permissions for replication job management
   ansible.builtin.assert:

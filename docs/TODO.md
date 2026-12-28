@@ -1,4 +1,11 @@
-    # SSH Warning
+# Autoinstall seeding
+- roll ansible API key with new permissions
+
+
+
+
+
+# SSH Warning
 - /opt/ansible/venv/lib/python3.12/site-packages/ansible/_internal/_ssh/_ssh_agent.py:18: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
   from cryptography.hazmat.primitives.asymmetric.dsa import (
 

@@ -4,10 +4,8 @@
       - vm_name is defined
       - vm.ansible_user is defined
       - shared_admin_users is defined
-      - autoinstall_export_directory is defined
-      - autoinstall_base_url is defined
-      - autoinstall_controller_probe_url is defined
-      - autoinstall_start_server_workdir is defined
+      - autoinstall_seed_root_directory is defined
+      - autoinstall_seed_root_directory | string | trim | length > 0
     fail_msg: "Missing required variables for export_autoinstall_seed role"
 
 - name: Validate static network variables for VM autoinstall
@@ -84,109 +82,56 @@
     export_autoinstall_seed_ansible_public_key: >-
       {{ ansible_admin_ssh_public_key | default('') | string | trim }}
 
-- name: Ensure autoinstall export directory exists
+- name: Materialize autoinstall seed export paths
+  ansible.builtin.set_fact:
+    export_autoinstall_seed_directory: "{{ autoinstall_seed_root_directory }}/{{ vm_name }}"
+    export_autoinstall_seed_iso_filename: "{{ vm_name }}-seed.iso"
+    export_autoinstall_seed_iso_path: "{{ autoinstall_seed_root_directory }}/{{ vm_name }}-seed.iso"
+
+- name: Ensure autoinstall seed export directory exists
   ansible.builtin.file:
-    path: "{{ autoinstall_export_directory }}"
+    path: "{{ export_autoinstall_seed_directory }}"
     state: directory
-    mode: "0755"
+    mode: "0700"
 
 - name: Export autoinstall user-data
   ansible.builtin.template:
     src: user-data.j2
-    dest: "{{ autoinstall_export_directory }}/user-data"
-    mode: "0644"
+    dest: "{{ export_autoinstall_seed_directory }}/user-data"
+    mode: "0600"
 
 - name: Export autoinstall meta-data
   ansible.builtin.template:
     src: meta-data.j2
-    dest: "{{ autoinstall_export_directory }}/meta-data"
-    mode: "0644"
+    dest: "{{ export_autoinstall_seed_directory }}/meta-data"
+    mode: "0600"
 
 - name: Export autoinstall vendor-data
   ansible.builtin.template:
     src: vendor-data.j2
-    dest: "{{ autoinstall_export_directory }}/vendor-data"
-    mode: "0644"
+    dest: "{{ export_autoinstall_seed_directory }}/vendor-data"
+    mode: "0600"
 
-- name: Check whether autoinstall user-data is being served
-  ansible.builtin.uri:
-    url: "{{ autoinstall_controller_probe_url }}/user-data"
-    method: GET
-    return_content: false
-    status_code: 200
-    timeout: 4
-  register: export_autoinstall_seed_http_check
-  failed_when: false
-  changed_when: false
-
-- name: Assert autoinstall seed server script is configured
-  ansible.builtin.assert:
-    that:
-      - autoinstall_start_server_script is defined
-      - autoinstall_start_server_script | string | trim | length > 0
-    fail_msg: >-
-      autoinstall_start_server_script is not set. Define it in a local file such as
-      inventory/group_vars/all/autoinstall-local.yml, for example:
-      autoinstall_start_server_script: "modules/autoinstall-iso-config/srv/Start-CaddyServer.ps1"
-  when: export_autoinstall_seed_http_check.status | default(0) != 200
-
-- name: Resolve autoinstall seed server launcher path
-  ansible.builtin.set_fact:
-    export_autoinstall_seed_start_server_script_path: >-
-      {{
-        autoinstall_start_server_script
-        if (
-          (autoinstall_start_server_script | string).startswith('../')
-          or (autoinstall_start_server_script | string).startswith('./')
-        )
-        else '../' ~ (autoinstall_start_server_script | string)
-      }}
-  when: export_autoinstall_seed_http_check.status | default(0) != 200
-
-- name: Check whether autoinstall seed server launcher exists
-  ansible.builtin.stat:
-    path: "{{ export_autoinstall_seed_start_server_script_path }}"
-  register: export_autoinstall_seed_start_server_script_stat
-  when: export_autoinstall_seed_http_check.status | default(0) != 200
-
-- name: Assert autoinstall seed server launcher exists
-  ansible.builtin.assert:
-    that:
-      - export_autoinstall_seed_start_server_script_stat.stat.exists
-    fail_msg: >-
-      Expected autoinstall launcher script was not found:
-      {{ export_autoinstall_seed_start_server_script_path }}
-      Set autoinstall_start_server_script in a local file such as
-      inventory/group_vars/all/autoinstall-local.yml.
-  when: export_autoinstall_seed_http_check.status | default(0) != 200
-
-- name: Materialize autoinstall seed server command
-  ansible.builtin.set_fact:
-    export_autoinstall_seed_start_server_command: >-
-      {{
-        ['pwsh', '-File', export_autoinstall_seed_start_server_script_path]
-        if (export_autoinstall_seed_start_server_script_path | lower).endswith('.ps1')
-        else ['bash', export_autoinstall_seed_start_server_script_path]
-      }}
-  when: export_autoinstall_seed_http_check.status | default(0) != 200
-
-- name: Start autoinstall seed server if user-data is not being served
+- name: Build autoinstall seed ISO
   ansible.builtin.command:
-    argv: "{{ export_autoinstall_seed_start_server_command }}"
-    chdir: "{{ autoinstall_start_server_workdir }}"
-  async: 3600
-  poll: 0
-  when: export_autoinstall_seed_http_check.status | default(0) != 200
+    argv:
+      - xorriso
+      - -as
+      - mkisofs
+      - -output
+      - "{{ export_autoinstall_seed_iso_path }}"
+      - -volid
+      - CIDATA
+      - -joliet
+      - -rock
+      - user-data
+      - meta-data
+      - vendor-data
+    chdir: "{{ export_autoinstall_seed_directory }}"
   changed_when: true
 
-- name: Wait until autoinstall user-data is reachable
-  ansible.builtin.uri:
-    url: "{{ autoinstall_controller_probe_url }}/user-data"
-    method: GET
-    return_content: false
-    status_code: 200
-  register: export_autoinstall_seed_http_ready
-  retries: 3
-  delay: 3
-  until: export_autoinstall_seed_http_ready.status == 200
-  changed_when: false
+- name: Restrict autoinstall seed ISO permissions
+  ansible.builtin.file:
+    path: "{{ export_autoinstall_seed_iso_path }}"
+    state: file
+    mode: "0600"

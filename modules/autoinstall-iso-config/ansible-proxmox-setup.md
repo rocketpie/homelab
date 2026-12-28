@@ -1,103 +1,56 @@
-# Host Autoinstall config
+# Host Autoinstall Config
 
-we'll go with ubuntu server 24.04 LTS,
-with ISO-only unattended flow driven by ansible.
-ISO Storage pool is 'local-pve-rpool-ISOs'
-proxmox local network bridge is 'vmbr0'
+Ubuntu Server 24.04 LTS is provisioned with an ISO-only unattended flow driven
+by Ansible.
 
-1) A place to host per-VM autoinstall configs (HTTP)
-    user-data (your autoinstall YAML)
-    meta-data (can be minimal but must exist)
+- ISO storage pool: `local-pve-rpool-ISOs`
+- Proxmox bridge: `vmbr0`
+- Installer kernel parameters: `autoinstall ds=nocloud ---`
 
-minimal HTTP server on the chosen seed host, which should be network reachable from the new VM.
--> srv/Start-CaddyServer.ps1
+`ds=nocloud` makes cloud-init look for a local filesystem labelled `CIDATA`.
+Per-VM `user-data`, `meta-data`, and `vendor-data` are packed into a small seed
+ISO and attached as a second CD-ROM. No HTTP seed server or seed hostname is
+used. See [`docs/guides/vm-autoinstall.md`](../../docs/guides/vm-autoinstall.md)
+for the automated workflow.
 
+## Remaster the Ubuntu Server ISO (one-time)
 
-
-# Remaster the Ubuntu 24.04 Server ISO (one-time)
+The overlay files under `iso/` contain the GRUB configuration. `export-iso-grub.py`
+extracts them from an upstream ISO, and `patch-iso-grub.py` writes the patched
+files back into a new ISO.
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y xorriso rsync
+python3 modules/autoinstall-iso-config/export-iso-grub.py --input <ubuntu.iso>
+
+# Edit the extracted GRUB files under modules/autoinstall-iso-config/iso/:
+#   boot/grub/grub.cfg
+#   boot/grub/loopback.cfg
+# and any EFI GRUB config present in the extracted ISO.
+# The installer menu entry must include:
+#   autoinstall ds=nocloud ---
+
+python3 modules/autoinstall-iso-config/patch-iso-grub.py \
+  --input <ubuntu.iso> \
+  --output <ubuntu-nocloud.iso> \
+  --source modules/autoinstall-iso-config/iso
 ```
 
-https://ubuntu.com/download/server
-download original ISO somewhere, e.g. ~/iso/ubuntu-24.04.4-live-server-amd64.iso
+Upload the resulting ISO to Proxmox ISO storage and point
+`proxmox_iso_filename` in the VM host vars at it.
 
-Extract ISO:
-``` bash
-ORIG=/mnt/c/Users/lars/Downloads/ubuntu-24.04.4-live-server-amd64.iso
-WORK=~/iso/work
-OUT=~/iso/out/ubuntu-24.04.4-live-server-autoinstall.iso
+## Manual seed ISO test
 
-mkdir -p ~/iso/work ~/iso/mnt ~/iso/out
-sudo mount -o loop "$ORIG" ~/iso/mnt
-rsync -aH --exclude=TRANS.TBL ~/iso/mnt/ ~/iso/work/
-sudo umount ~/iso/mnt
+Place the rendered files in a working directory and create the seed ISO:
 
-sudo xorriso -indev "$ORIG" \
-  -osirrox on \
-  -extract_boot_images "$WORK/boot-images"
-```
-
-Edit GRUB config(s) to add autoinstall parameters
-Edit BIOS GRUB:
-    ~/iso/work/boot/grub/grub.cfg
-
-Edit UEFI GRUB:
-    ~/iso/work/boot/grub/loopback.cfg (sometimes used)
-    and/or ~/iso/work/EFI/boot/grub.cfg (varies slightly by ISO)
-
-Search for the menuentry that boots “Try or Install Ubuntu Server” and append to the linux line:
-
-autoinstall ds=nocloud-net;s=http://autoinstall-seed.lan:8080/ubuntu2404/ ---
-
-Example (illustrative):
-linux  /casper/vmlinuz ... autoinstall ds=nocloud-net;s=http://autoinstall-seed.lan:8080/ubuntu2404/ ---
-
-**Important:**
-    The URL must end with a trailing slash.
-    Prefer a stable, fully qualified DNS name such as autoinstall-seed.lan instead of a host-specific short name.
-    Keep the final --- (it separates kernel params cleanly).
-
-Repack ISO:
-``` bash
-
-sudo cp -f "$WORK/boot-images/eltorito_img1_bios.img" "$WORK/boot/grub/i386-pc/eltorito.img"
-sudo cp -f "$WORK/boot-images/eltorito_img2_uefi.img" "$WORK/boot/grub/efi.img"
-
+```bash
 xorriso -as mkisofs \
-  -r -V "UBUNTU2404AUTO" \
-  -o "$OUT" \
-  -J -joliet-long -l \
-  -isohybrid-gpt-basdat \
-  \
-  -eltorito-boot boot/grub/i386-pc/eltorito.img \
-    -no-emul-boot -boot-load-size 4 -boot-info-table \
-  -eltorito-alt-boot \
-  -e boot/grub/efi.img \
-    -no-emul-boot \
-  "$WORK"
+  -output <vm-name>-seed.iso \
+  -volid CIDATA \
+  -joliet -rock \
+  user-data meta-data vendor-data
 ```
 
-If your extracted tree doesn’t have isolinux/isohdpfx.bin or boot/grub/efi.img, the exact xorriso flags may need minor adjustment depending on the ISO build. If you hit that, tell me the file paths present under ~/iso/work/isolinux/ and ~/iso/work/boot/grub/ and I’ll give you the exact working command.
-
-# ISO Patch script
-
-./export-iso-grub.py --input ubuntu-24.04.4-live-server-amd64.iso
-find ./iso -type f
-$EDITOR ./iso/boot/grub/grub.cfg
-$EDITOR ./iso/EFI/BOOT/grub.cfg
-./patch-iso-grub.py --input debian.iso --output debian-patched.iso
-
-
-# Upload the remastered ISO to Proxmox ISO storage
-
-
-# playbooks/provision.yml
-
-* creates VM
-* attaches ISO on ide2
-* boots from CD
-* waits for guest agent to report an IP
-* adds that IP as a dynamic host and runs a simple “post” task
+Upload it to Proxmox ISO storage, attach the installer ISO as one CD-ROM
+(`ide2`) and the seed ISO as another (`ide3`), and boot the installer first.
+After autoinstall powers the VM off, remove both CD-ROMs before booting the
+installed system and delete the seed ISO from Proxmox storage.

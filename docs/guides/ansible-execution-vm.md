@@ -59,19 +59,9 @@ The role installs these in the repo owner's home directory:
 
 - `homelab-run` — `devcontainer up` then `devcontainer exec ... pwsh ./run.ps1`
 - `homelab-lint` — the same wrapper around `./build.ps1`
-- `homelab-autoinstall-seed` — runs the host launcher script when it exists
 
-## Autoinstall Seed Hosting
+## Autoinstall Seed
 
-The shared seed URL is `http://autoinstall-seed.lan:8080/ubuntu2404`.
-
-Point `autoinstall-seed.lan` at whichever host should currently serve
-`modules/autoinstall-iso-config/srv/http_root`, then run that host's repo-local
-launcher script.
-
-For an execution host, the expected launcher is:
-
-- `modules/autoinstall-iso-config/srv/Start-AutoInstallServer-<execution-host>.sh`
-
-The role also installs a helper wrapper so the admin user can run
-`homelab-autoinstall-seed` when that launcher script exists.
+VM provisioning builds a per-VM NoCloud seed ISO and attaches it to the VM as a
+second CD-ROM. No seed HTTP server, Docker container, or execution-host helper
+is needed. See [VM autoinstall](vm-autoinstall.md).

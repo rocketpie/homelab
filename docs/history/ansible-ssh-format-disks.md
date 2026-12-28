@@ -5,12 +5,14 @@ Goal: use Ansible for
 * guest configuration via SSH after install
 * OS target: Ubuntu Server 24.04 LTS
 * Provisioning approach: ISO-only unattended installs, no templates
-* Autoinstall is served over HTTP by Caddy
 * Only one VM provision runs at a time
 
-Current autoinstall design
+Historical note: autoinstall now uses a per-VM NoCloud `CIDATA` seed ISO;
+the HTTP/Caddy details below describe an earlier implementation.
+
+Earlier autoinstall design
 * A remastered Ubuntu server ISO boots directly into autoinstall.
-* The autoinstall seed is served from the workstation via http://lc3win.fritz.box:8080/ubuntu2404/
+* The autoinstall seed was served from the workstation over HTTP.
 Inventory / vars model
 VM selection
 * The play prompts for vm_name
@@ -23,7 +25,7 @@ Example shape now in use:
 * vmid: 22001
 * proxmox_node: "n2"
 * proxmox_ostype: "l26"
-* proxmox_iso_filename: "ubuntu-24.04.4-live-server-amd64-autoinstall.iso"
+* proxmox_iso_filename: "ubuntu-24.04.5-live-server-amd64-nocloud.iso"
 * cores: 2
 * memory_mb: 2048
 * os_disk_gb: 20
@@ -44,11 +46,10 @@ Notes:
 group_vars layout
 group_vars/all/autoinstall.yml
 Autoinstall-related global vars were moved to all, because the role runs on localhost and should not depend on a special inventory group.
-Important vars include:
-* autoinstall_export_directory: "{{ playbook_dir }}/../modules/autoinstall-iso-config/srv/http_root/ubuntu2404"
-* autoinstall_base_url: "http://lc3win.fritz.box:8080/ubuntu2404"
-* autoinstall_controller_probe_url: "http://127.0.0.1:8080/ubuntu2404"
-roles/export_autoinstall_seed/defaults/main.yml
+
+The HTTP seed vars and Caddy startup behavior described in this historical
+note were replaced by per-VM NoCloud seed ISOs; see
+[`docs/guides/vm-autoinstall.md`](../guides/vm-autoinstall.md).
 
 Proxmox vars
 Cluster/global Proxmox vars include things like:
@@ -63,30 +64,11 @@ Cluster/global Proxmox vars include things like:
     add_proxmox_vm_qemu_agent
 Roles currently in use
 export_autoinstall_seed
-Purpose:
-    render autoinstall seed files
-    ensure Caddy is started if needed
+Historical behavior:
+    rendered user-data, meta-data, and vendor-data for HTTP serving
+    started Caddy if the controller-side probe said the seed was not being served
 Current behavior:
-    validates required vars:
-        vm_name
-        vm.username
-        vm.password_hash
-        vm.ssh_public_keys
-        autoinstall_export_directory
-    ensures export dir exists
-    renders:
-        user-data
-        meta-data
-        vendor-data
-    starts Caddy if controller-side probe says seed is not being served
-Important nuance:
-    WSL should not depend on the workstation hostname for readiness checks and can use 127.0.0.1
-    so the role’s internal probe should use autoinstall_controller_probe_url
-Caddy startup:
-    calling the Windows exe from WSL works
-    caddy start blocked
-    command with async/poll: 0 was used to launch Caddy
-    controller-side readiness should be checked against 127.0.0.1, not lc3win.fritz.box
+    builds a per-VM NoCloud CIDATA seed ISO instead
 Proxmox preflight role
 test_proxmox_api
 Purpose:

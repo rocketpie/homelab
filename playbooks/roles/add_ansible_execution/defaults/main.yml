@@ -19,6 +19,3 @@ add_ansible_execution_repo_group: "{{ add_ansible_execution_repo_owner }}"
 add_ansible_execution_repo_dir_name: homelab
 add_ansible_execution_repo_url: "https://github.com/rocketpie/homelab.git"
 add_ansible_execution_repo_version: main
-
-add_ansible_execution_autoinstall_server_script: >-
-  modules/autoinstall-iso-config/srv/Start-AutoInstallServer-{{ inventory_hostname }}.sh

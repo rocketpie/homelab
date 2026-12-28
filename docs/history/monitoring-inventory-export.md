@@ -77,7 +77,7 @@ Uptime Kuma monitor contract `host/<id>/<service>`.
 - Hosts in the `unmanaged` group get `managed: false`; the rest get
   `managed: true`. Unmanaged hosts still declare role, services, local IP, and
   optional overlay IP in `inventory/hosts.yml`.
-- Non-host names such as `autoinstall-seed` or PXE records remain only in
+- Non-host DNS-only names such as PXE records remain only in
   `homelab_dns_records` and are not part of the declared host list.
 
 ## Pipeline

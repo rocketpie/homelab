@@ -16,22 +16,22 @@ OS target: Ubuntu Server 24.04 LTS.
 Provisioning approach:
 ISO-only unattended installs (no VM templates) using Ubuntu autoinstall (cloud-init NoCloud).
 
-A remastered Ubuntu 24.04 live-server ISO boots with kernel params:
-autoinstall ds=nocloud-net;s=http://<workstation-fqdn>:8080/ubuntu2404/ ---
+A generic remastered Ubuntu 24.04 live-server ISO boots with kernel params:
+autoinstall ds=nocloud ---
 
-Workstation runs a minimal Caddy HTTP server, serving:
-modules/autoinstall-iso-config/srv/http_root/ubuntu2404/user-data and modules/autoinstall-iso-config/srv/http_root/ubuntu2404/meta-data
+The installer looks for a local filesystem labelled CIDATA. Ansible builds a per-VM seed ISO containing user-data, meta-data, and vendor-data, uploads it to Proxmox ISO storage, and attaches it as a second CD-ROM. No HTTP seed server is used.
 
-Autoinstall config installs/enables qemu-guest-agent + openssh-server, creates a shared ansible admin user with a locked password + key-only SSH + passwordless sudo, optionally creates host-specific users with their own SSH keys and vault-backed passwords, uses DHCP, shutdown: poweroff
+Autoinstall config installs/enables qemu-guest-agent + openssh-server, creates a shared ansible admin user with a locked password + key-only SSH + passwordless sudo, optionally creates host-specific users with their own SSH keys and vault-backed passwords, uses static network configuration from inventory, shutdown: poweroff
 
 ## Ansible provisioning flow
-* Create VM via Proxmox API: attach remastered ISO from storage local-pve-rpool-ISOs, create disk on chosen VM storage, NIC on vmbr0, boot from CD, enable QEMU agent.
+* Create VM via Proxmox API: attach remastered installer ISO as ide2 and the per-VM seed ISO as ide3, create disk on chosen VM storage, NIC on vmbr0, boot from CD, enable QEMU agent.
 
+* build and upload the per-VM seed ISO
 * create VM via Proxmox API
 * start VM
 * when install finishes, VM powers off
 * Ansible polls Proxmox until VM is stopped
-* remove attached installer CD-ROM
+* remove attached installer and seed CD-ROMs and delete the uploaded seed ISO
 * boot the VM
 * remove any old SSH host key for that address with ssh-keygen -R
 * adds VM to in-memory inventory with relaxed first-connect SSH options; no

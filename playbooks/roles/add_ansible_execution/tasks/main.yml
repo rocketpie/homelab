@@ -182,16 +182,6 @@
     group: "{{ add_ansible_execution_repo_group }}"
     recurse: true
 
-- name: Check whether host autoinstall server launcher exists
-  ansible.builtin.stat:
-    path: >-
-      {{
-        add_ansible_execution_repo_dir
-        ~ '/'
-        ~ add_ansible_execution_autoinstall_server_script
-      }}
-  register: add_ansible_execution_autoinstall_server_script_stat
-
 - name: Materialize ansible execution admin helper scripts
   ansible.builtin.set_fact:
     add_ansible_execution_admin_scripts_extra_scripts: >-
@@ -214,20 +204,6 @@
               ~ 'pwsh ./build.ps1 "$@"\n'
           }
         ]
-        + (
-            [
-              {
-                'name': 'homelab-autoinstall-seed',
-                'content': '#!/usr/bin/env bash\nset -euo pipefail\ncd '
-                  ~ (add_ansible_execution_repo_dir | quote)
-                  ~ '\nexec ./'
-                  ~ add_ansible_execution_autoinstall_server_script
-                  ~ ' "$@"\n'
-              }
-            ]
-            if (add_ansible_execution_autoinstall_server_script_stat.stat.exists | default(false))
-            else []
-          )
       }}
 
 - name: Show environment store bootstrap instructions

@@ -13,6 +13,6 @@ wg-easy.db
 wg-easy.db-shm
 wg-easy.db-wal
 
-inventory/group_vars/all/autoinstall-local.yml
 modules/homelab-ca/ca.*
 modules/homelab-ca/client/
+modules/autoinstall-iso-config/seeds/

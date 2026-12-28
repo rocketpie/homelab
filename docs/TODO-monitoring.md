@@ -319,7 +319,7 @@ Trivy scans the **running digests** from the observed inventory, so no per-host 
 
 ## Existing gaps to resolve
 
-- **Unmanaged hosts:** `dockerhost1`, `backup2`, and `james` now live in the `unmanaged` group in `inventory/hosts.yml` with their local and VPN addresses. Probe them as unmanaged hosts. `autoinstall-seed` remains a non-host DNS-only name.
+- **Unmanaged hosts:** `dockerhost1`, `backup2`, and `james` now live in the `unmanaged` group in `inventory/hosts.yml` with their local and VPN addresses. Probe them as unmanaged hosts.
 - **Existing observability:** `grafana.lan` and an InfluxDB restic repo suggest a host outside this repo. Determine whether it is usable before deploying a duplicate stack, and bring it into the inventory.
 - **Reusable host facts:** `host-status` and `/var/lib/homelab/deploy-history.yml` already provide systemd and deployment context. The host collector should reuse them rather than invent a parallel model.
 - **Restic server metrics:** `add_restic_server_prometheus` exists but is disabled. Consider enabling it only when Prometheus is added.

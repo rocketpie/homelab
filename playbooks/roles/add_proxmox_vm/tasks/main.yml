@@ -17,6 +17,9 @@
       - proxmox_api_verify_ssl is defined
       - proxmox_api_iso_storage is defined
       - proxmox_api_vm_storage is defined
+      - export_autoinstall_seed_iso_path is defined
+      - export_autoinstall_seed_iso_filename is defined
+      - export_autoinstall_seed_iso_filename is match('^[A-Za-z0-9._-]+\.iso$')
     fail_msg: "Missing required vars for add_proxmox_vm"
 
 - name: Query existing Proxmox VMs
@@ -41,6 +44,20 @@
     add_proxmox_vm_agent: "{{ vm.proxmox_qemu_agent | default(add_proxmox_vm_qemu_agent) }}"
     add_proxmox_vm_provision_node: "{{ autoinstall_provision_proxmox_node }}"
     add_proxmox_vm_active_node: "{{ autoinstall_provision_proxmox_node }}"
+    add_proxmox_vm_seed_iso_volid: >-
+      {{ proxmox_api_iso_storage }}:iso/{{ export_autoinstall_seed_iso_filename }}
+
+- name: Check autoinstall seed ISO exists
+  ansible.builtin.stat:
+    path: "{{ export_autoinstall_seed_iso_path }}"
+  register: add_proxmox_vm_seed_iso_stat
+
+- name: Assert autoinstall seed ISO exists
+  ansible.builtin.assert:
+    that:
+      - add_proxmox_vm_seed_iso_stat.stat.exists
+      - add_proxmox_vm_seed_iso_stat.stat.size > 0
+    fail_msg: "Autoinstall seed ISO not found: {{ export_autoinstall_seed_iso_path }}"
 
 - name: Show VM create inputs
   ansible.builtin.debug:
@@ -57,8 +74,121 @@
       vm_storage: "{{ proxmox_api_vm_storage }}"
       iso_storage: "{{ proxmox_api_iso_storage }}"
       iso_filename: "{{ vm.proxmox_iso_filename }}"
+      seed_iso_filename: "{{ export_autoinstall_seed_iso_filename }}"
       extra_disks: "{{ vm.extra_disks | default([]) }}"
     verbosity: 0
+
+- name: Query ISO storage content for stale autoinstall seed ISO
+  ansible.builtin.uri:
+    url: >-
+      https://{{ proxmox_api_host }}:8006/api2/json/nodes/{{
+      add_proxmox_vm_provision_node }}/storage/{{ proxmox_api_iso_storage }}/content
+    method: GET
+    headers:
+      Authorization: "PVEAPIToken={{ proxmox_api_user }}!{{ proxmox_api_token_id }}={{ proxmox_api_token_secret }}"
+    validate_certs: "{{ proxmox_api_verify_ssl }}"
+    return_content: true
+  register: add_proxmox_vm_iso_storage_content
+  changed_when: false
+
+- name: Materialize stale autoinstall seed ISO volume
+  ansible.builtin.set_fact:
+    add_proxmox_vm_stale_seed_iso_volid: >-
+      {{
+        (add_proxmox_vm_iso_storage_content.json.data | default([]))
+        | selectattr('volid', 'defined')
+        | selectattr('volid', 'equalto', add_proxmox_vm_seed_iso_volid)
+        | map(attribute='volid')
+        | first
+        | default('')
+      }}
+
+- name: Remove stale autoinstall seed ISO from ISO storage
+  ansible.builtin.uri:
+    url: >-
+      https://{{ proxmox_api_host }}:8006/api2/json/nodes/{{
+      add_proxmox_vm_provision_node }}/storage/{{ proxmox_api_iso_storage }}/content/{{
+      add_proxmox_vm_stale_seed_iso_volid | urlencode }}
+    method: DELETE
+    headers:
+      Authorization: "PVEAPIToken={{ proxmox_api_user }}!{{ proxmox_api_token_id }}={{ proxmox_api_token_secret }}"
+    validate_certs: "{{ proxmox_api_verify_ssl }}"
+    return_content: true
+  register: add_proxmox_vm_stale_seed_delete_result
+  when: add_proxmox_vm_stale_seed_iso_volid | length > 0
+
+- name: Wait for stale autoinstall seed ISO removal task
+  ansible.builtin.uri:
+    url: >-
+      https://{{ proxmox_api_host }}:8006/api2/json/nodes/{{
+      add_proxmox_vm_provision_node }}/tasks/{{
+      add_proxmox_vm_stale_seed_delete_result.json.data | urlencode }}/status
+    method: GET
+    headers:
+      Authorization: "PVEAPIToken={{ proxmox_api_user }}!{{ proxmox_api_token_id }}={{ proxmox_api_token_secret }}"
+    validate_certs: "{{ proxmox_api_verify_ssl }}"
+    return_content: true
+  register: add_proxmox_vm_stale_seed_delete_status
+  changed_when: false
+  until: add_proxmox_vm_stale_seed_delete_status.json.data.status | default('') == 'stopped'
+  retries: 30
+  delay: 1
+  when:
+    - add_proxmox_vm_stale_seed_iso_volid | length > 0
+    - >-
+      (
+        (
+          (add_proxmox_vm_stale_seed_delete_result.json | default({})).data
+          | default('')
+          | string
+        ) is match('^UPID:')
+      )
+
+- name: Upload autoinstall seed ISO to Proxmox ISO storage
+  ansible.builtin.uri:
+    url: >-
+      https://{{ proxmox_api_host }}:8006/api2/json/nodes/{{
+      add_proxmox_vm_provision_node }}/storage/{{ proxmox_api_iso_storage }}/upload
+    method: POST
+    headers:
+      Authorization: "PVEAPIToken={{ proxmox_api_user }}!{{ proxmox_api_token_id }}={{ proxmox_api_token_secret }}"
+    validate_certs: "{{ proxmox_api_verify_ssl }}"
+    body_format: form-multipart
+    body:
+      content: iso
+      filename:
+        filename: "{{ export_autoinstall_seed_iso_path }}"
+        mime_type: application/octet-stream
+        multipart_encoding: 7or8bit
+    timeout: 120
+    return_content: true
+  register: add_proxmox_vm_seed_upload_result
+  changed_when: true
+
+- name: Wait for autoinstall seed ISO upload task
+  ansible.builtin.uri:
+    url: >-
+      https://{{ proxmox_api_host }}:8006/api2/json/nodes/{{
+      add_proxmox_vm_provision_node }}/tasks/{{
+      add_proxmox_vm_seed_upload_result.json.data | urlencode }}/status
+    method: GET
+    headers:
+      Authorization: "PVEAPIToken={{ proxmox_api_user }}!{{ proxmox_api_token_id }}={{ proxmox_api_token_secret }}"
+    validate_certs: "{{ proxmox_api_verify_ssl }}"
+    return_content: true
+  register: add_proxmox_vm_seed_upload_status
+  changed_when: false
+  until: add_proxmox_vm_seed_upload_status.json.data.status | default('') == 'stopped'
+  retries: 30
+  delay: 1
+
+- name: Assert autoinstall seed ISO upload completed successfully
+  ansible.builtin.assert:
+    that:
+      - add_proxmox_vm_seed_upload_status.json.data.exitstatus | default('') == 'OK'
+    fail_msg: >-
+      Proxmox autoinstall seed ISO upload failed for {{ vm_name }}:
+      {{ add_proxmox_vm_seed_upload_status.json | default(add_proxmox_vm_seed_upload_status) | to_nice_json }}
 
 - name: Create VM via Proxmox API with OS disk only
   community.proxmox.proxmox_kvm:
@@ -84,9 +214,10 @@
     scsi:
       scsi0: "{{ proxmox_api_vm_storage }}:{{ vm.os_disk_gb }},format=raw"
 
-    # boot iso (IDE CD-ROM)
+    # installer ISO (IDE CD-ROM) and per-VM NoCloud seed ISO (IDE CD-ROM)
     ide:
       ide2: "{{ proxmox_api_iso_storage }}:iso/{{ vm.proxmox_iso_filename }},media=cdrom"
+      ide3: "{{ add_proxmox_vm_seed_iso_volid }},media=cdrom"
     boot: "order=ide2"
     # create VM
     state: present
@@ -117,7 +248,7 @@
   retries: 90
   delay: 30
 
-- name: Remove installer ISO / CD-ROM via Proxmox API
+- name: Remove installer and seed CD-ROMs via Proxmox API
   ansible.builtin.uri:
     url: "https://{{ proxmox_api_host }}:8006/api2/json/nodes/{{ add_proxmox_vm_active_node }}/qemu/{{ vm.vmid }}/config"
     method: PUT
@@ -126,10 +257,15 @@
     validate_certs: "{{ proxmox_api_verify_ssl }}"
     body_format: form-urlencoded
     body:
-      delete: "ide2"
+      delete: "{{ item }}"
       boot: "order=scsi0"
     return_content: true
   register: add_proxmox_vm_remove_iso_result
+  loop:
+    - ide2
+    - ide3
+  loop_control:
+    label: "{{ item }}"
 
 - name: Query VM config after CD-ROM removal
   ansible.builtin.uri:
@@ -147,7 +283,48 @@
     msg:
       boot: "{{ add_proxmox_vm_config_after_cdrom_removal.json.data.boot | default('missing') }}"
       ide2: "{{ add_proxmox_vm_config_after_cdrom_removal.json.data.ide2 | default('missing') }}"
+      ide3: "{{ add_proxmox_vm_config_after_cdrom_removal.json.data.ide3 | default('missing') }}"
       scsi0: "{{ add_proxmox_vm_config_after_cdrom_removal.json.data.scsi0 | default('missing') }}"
+
+- name: Remove uploaded autoinstall seed ISO from Proxmox ISO storage
+  ansible.builtin.uri:
+    url: >-
+      https://{{ proxmox_api_host }}:8006/api2/json/nodes/{{
+      add_proxmox_vm_provision_node }}/storage/{{ proxmox_api_iso_storage }}/content/{{
+      add_proxmox_vm_seed_iso_volid | urlencode }}
+    method: DELETE
+    headers:
+      Authorization: "PVEAPIToken={{ proxmox_api_user }}!{{ proxmox_api_token_id }}={{ proxmox_api_token_secret }}"
+    validate_certs: "{{ proxmox_api_verify_ssl }}"
+    return_content: true
+  register: add_proxmox_vm_seed_delete_result
+  changed_when: true
+
+- name: Wait for uploaded autoinstall seed ISO removal task
+  ansible.builtin.uri:
+    url: >-
+      https://{{ proxmox_api_host }}:8006/api2/json/nodes/{{
+      add_proxmox_vm_provision_node }}/tasks/{{
+      add_proxmox_vm_seed_delete_result.json.data | urlencode }}/status
+    method: GET
+    headers:
+      Authorization: "PVEAPIToken={{ proxmox_api_user }}!{{ proxmox_api_token_id }}={{ proxmox_api_token_secret }}"
+    validate_certs: "{{ proxmox_api_verify_ssl }}"
+    return_content: true
+  register: add_proxmox_vm_seed_delete_status
+  changed_when: false
+  until: add_proxmox_vm_seed_delete_status.json.data.status | default('') == 'stopped'
+  retries: 30
+  delay: 1
+  when:
+    - >-
+      (
+        (
+          (add_proxmox_vm_seed_delete_result.json | default({})).data
+          | default('')
+          | string
+        ) is match('^UPID:')
+      )
 
 - name: Show extra disk config payload
   ansible.builtin.debug:

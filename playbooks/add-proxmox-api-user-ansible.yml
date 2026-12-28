@@ -28,7 +28,7 @@
     # Roles to apply
     node_role: PVEVMAdmin
     disk_storage_role: PVEDatastoreAdmin
-    iso_storage_role: PVEDatastoreUser
+    iso_storage_role: PVEDatastoreAdmin
 
   tasks:
     - name: Fail if we have no proxmox group
