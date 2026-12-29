@@ -144,33 +144,70 @@
         ) is match('^UPID:')
       )
 
+# Proxmox's multipart upload parser expects Content-Disposition first in each
+# part. Ansible's uri form-multipart emits Content-Type/Content-Transfer-Encoding
+# first, so upload with curl's standard multipart formatting instead.
 - name: Upload autoinstall seed ISO to Proxmox ISO storage
-  ansible.builtin.uri:
-    url: >-
-      https://{{ proxmox_api_host }}:8006/api2/json/nodes/{{
-      add_proxmox_vm_provision_node }}/storage/{{ proxmox_api_iso_storage }}/upload
-    method: POST
-    headers:
-      Authorization: "PVEAPIToken={{ proxmox_api_user }}!{{ proxmox_api_token_id }}={{ proxmox_api_token_secret }}"
-    validate_certs: "{{ proxmox_api_verify_ssl }}"
-    body_format: form-multipart
-    body:
-      content: iso
-      filename:
-        filename: "{{ export_autoinstall_seed_iso_path }}"
-        mime_type: application/octet-stream
-        multipart_encoding: 7or8bit
-    timeout: 120
-    return_content: true
+  ansible.builtin.command:
+    argv: >-
+      {{
+        [
+          'curl',
+          '--fail-with-body',
+          '--silent',
+          '--show-error',
+          '--connect-timeout',
+          '10',
+          '--max-time',
+          '120'
+        ]
+        + (['--insecure'] if not (proxmox_api_verify_ssl | bool) else [])
+        + [
+          '--header',
+          'Authorization: PVEAPIToken=' ~ proxmox_api_user ~ '!' ~ proxmox_api_token_id ~ '=' ~ proxmox_api_token_secret,
+          '--form-string',
+          'content=iso',
+          '--form',
+          'filename=@' ~ export_autoinstall_seed_iso_path ~ ';type=application/octet-stream',
+          'https://' ~ proxmox_api_host ~ ':8006/api2/json/nodes/' ~ add_proxmox_vm_provision_node ~ '/storage/' ~ proxmox_api_iso_storage ~ '/upload'
+        ]
+      }}
   register: add_proxmox_vm_seed_upload_result
   changed_when: true
+  failed_when: false
+  no_log: true
+
+- name: Troubleshoot autoinstall seed ISO upload failure
+  ansible.builtin.fail:
+    msg: >-
+      Proxmox autoinstall seed ISO upload failed for {{ vm_name }}
+      (curl rc={{ add_proxmox_vm_seed_upload_result.rc | default('n/a') }}).
+      stdout: {{ add_proxmox_vm_seed_upload_result.stdout | default('') | trim }}
+      stderr: {{ add_proxmox_vm_seed_upload_result.stderr | default('') | trim }}
+  when: (add_proxmox_vm_seed_upload_result.rc | default(1) | int) != 0
+
+- name: Materialize autoinstall seed ISO upload task UPID
+  ansible.builtin.set_fact:
+    add_proxmox_vm_seed_upload_upid: >-
+      {{
+        (add_proxmox_vm_seed_upload_result.stdout | default('') | trim | from_json).data
+        | default('')
+      }}
+
+- name: Assert autoinstall seed ISO upload returned a Proxmox task ID
+  ansible.builtin.assert:
+    that:
+      - add_proxmox_vm_seed_upload_upid is match('^UPID:')
+    fail_msg: >-
+      Proxmox autoinstall seed ISO upload did not return a task UPID for
+      {{ vm_name }}: {{ add_proxmox_vm_seed_upload_result.stdout | default('') | trim }}
 
 - name: Wait for autoinstall seed ISO upload task
   ansible.builtin.uri:
     url: >-
       https://{{ proxmox_api_host }}:8006/api2/json/nodes/{{
       add_proxmox_vm_provision_node }}/tasks/{{
-      add_proxmox_vm_seed_upload_result.json.data | urlencode }}/status
+      add_proxmox_vm_seed_upload_upid | urlencode }}/status
     method: GET
     headers:
       Authorization: "PVEAPIToken={{ proxmox_api_user }}!{{ proxmox_api_token_id }}={{ proxmox_api_token_secret }}"

@@ -27,6 +27,7 @@ function Test-RequiredCommands-Available {
             "ansible-lint",
             "ansible-vault",
             "go",
+            "curl",
             "dig",
             "sshpass",
             "xorriso")) {
