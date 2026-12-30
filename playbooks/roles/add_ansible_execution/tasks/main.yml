@@ -182,6 +182,20 @@
     group: "{{ add_ansible_execution_repo_group }}"
     recurse: true
 
+- name: Build dev container image
+  ansible.builtin.command:
+    argv:
+      - devcontainer
+      - build
+      - --workspace-folder
+      - "{{ add_ansible_execution_repo_dir }}"
+  become: true
+  become_user: "{{ add_ansible_execution_repo_owner }}"
+  environment:
+    HOME: "{{ add_ansible_execution_repo_owner_home }}"
+  changed_when: true
+  when: add_ansible_execution_build_devcontainer | bool
+
 - name: Materialize ansible execution admin helper scripts
   ansible.builtin.set_fact:
     add_ansible_execution_admin_scripts_extra_scripts: >-

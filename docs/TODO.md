@@ -2,7 +2,8 @@
 - roll ansible API key with new permissions
 
 
-
+# admin backup
+- backup (and restore helper) for talos home, including homelab repo and environment store.
 
 
 # SSH Warning

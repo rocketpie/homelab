@@ -1,5 +1,6 @@
 ---
 add_ansible_execution_packages:
+  - acl
   - ca-certificates
   - git
   - nodejs
@@ -7,6 +8,7 @@ add_ansible_execution_packages:
 
 add_ansible_execution_install_powershell: true
 add_ansible_execution_install_docker: true
+add_ansible_execution_build_devcontainer: false
 add_ansible_execution_devcontainer_cli_package: "@devcontainers/cli"
 
 # The devcontainer CLI needs Node 20 or newer; Ubuntu 24.04 ships Node 18.

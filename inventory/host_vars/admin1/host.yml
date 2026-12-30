@@ -4,7 +4,7 @@ proxmox_replica_nodes:
   - "n5"
 
 proxmox_ostype: "l26"
-proxmox_iso_filename: "ubuntu-24.04.4-live-server-amd64-autoinstall.iso"
+proxmox_iso_filename: "ubuntu-24.04.5-live-server-amd64-nocloud.iso"
 
 cores: 2
 memory_mb: 3072
@@ -13,6 +13,7 @@ os_disk_gb: 30
 
 add_admin_scripts_user: "talos"
 
+add_ansible_execution_repo_owner: "talos"
 add_ansible_execution_repo_url: "https://github.com/rocketpie/homelab.git"
 add_ansible_execution_repo_version: "main"
 

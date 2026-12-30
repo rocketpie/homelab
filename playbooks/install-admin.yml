@@ -1,24 +1,35 @@
 ---
-- name: Configure the Ansible execution environment on ansible execution hosts
+- name: Install the homelab admin host
   hosts: ansible_execution
   become: true
   gather_facts: true
 
   pre_tasks:
-    - name: Record incomplete deployment history for ansible execution
+    - name: Record incomplete deployment history for admin host install
       ansible.builtin.include_role:
         name: record_deployment
       vars:
         record_deployment_phase: start
-        record_deployment_playbook: add-ansible-execution.yml
+        record_deployment_playbook: install-admin.yml
         record_deployment_roles:
+          - add_autoupdate
+          - add_host_monitoring
           - add_ansible_execution
           - add_admin_scripts
         record_deployment_metadata:
           services:
             - ansible-execution
+            - automatic-updates
 
   tasks:
+    - name: Configure automatic security updates
+      ansible.builtin.include_role:
+        name: add_autoupdate
+
+    - name: Configure host monitoring
+      ansible.builtin.include_role:
+        name: add_host_monitoring
+
     - name: Configure ansible execution environment
       ansible.builtin.include_role:
         name: add_ansible_execution
@@ -37,15 +48,18 @@
         - add_ansible_execution_admin_scripts_extra_scripts | default([]) | length > 0
 
   post_tasks:
-    - name: Record successful deployment history for ansible execution
+    - name: Record successful deployment history for admin host install
       ansible.builtin.include_role:
         name: record_deployment
       vars:
         record_deployment_phase: finish
-        record_deployment_playbook: add-ansible-execution.yml
+        record_deployment_playbook: install-admin.yml
         record_deployment_roles:
+          - add_autoupdate
+          - add_host_monitoring
           - add_ansible_execution
           - add_admin_scripts
         record_deployment_metadata:
           services:
             - ansible-execution
+            - automatic-updates
