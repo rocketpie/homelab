@@ -4,6 +4,8 @@ proxmox_api_host: "192.168.178.6" # pick ONE reachable node
 proxmox_api_verify_ssl: false
 
 proxmox_api_default_bridge: "vmbr0"
+# Portable baseline with SSE4.2/POPCNT/AVX2. Override per VM with proxmox_cpu_type.
+proxmox_default_cpu_type: "x86-64-v3"
 proxmox_api_iso_storage: "local-pve-rpool-ISOs"
 proxmox_api_vm_storage: "local-pve-rpool"
 

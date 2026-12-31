@@ -41,6 +41,7 @@
 - name: Materialize VM create parameters
   ansible.builtin.set_fact:
     add_proxmox_vm_bridge: "{{ vm.proxmox_bridge | default(proxmox_api_default_bridge) }}"
+    add_proxmox_vm_cpu_type: "{{ vm.proxmox_cpu_type | default(proxmox_default_cpu_type) }}"
     add_proxmox_vm_agent: "{{ vm.proxmox_qemu_agent | default(add_proxmox_vm_qemu_agent) }}"
     add_proxmox_vm_provision_node: "{{ autoinstall_provision_proxmox_node }}"
     add_proxmox_vm_active_node: "{{ autoinstall_provision_proxmox_node }}"
@@ -67,6 +68,7 @@
       provision_node: "{{ add_proxmox_vm_provision_node }}"
       target_node: "{{ vm.proxmox_node }}"
       ostype: "{{ vm.proxmox_ostype }}"
+      cpu_type: "{{ add_proxmox_vm_cpu_type }}"
       cores: "{{ vm.cores }}"
       memory_mb: "{{ vm.memory_mb }}"
       os_disk_gb: "{{ vm.os_disk_gb }}"
@@ -238,6 +240,7 @@
     vmid: "{{ vm.vmid }}"
     name: "{{ vm_name }}"
     ostype: "{{ vm.proxmox_ostype }}"
+    cpu: "{{ add_proxmox_vm_cpu_type }}"
     cores: "{{ autoinstall_provision_cores }}"
     memory: "{{ autoinstall_provision_memory_mb }}"
     scsihw: virtio-scsi-pci

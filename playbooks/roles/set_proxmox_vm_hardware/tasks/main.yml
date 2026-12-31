@@ -8,6 +8,8 @@
       - vm.proxmox_node is defined
       - vm.cores is defined
       - vm.memory_mb is defined
+      - proxmox_default_cpu_type is defined
+      - proxmox_default_cpu_type | string | trim | length > 0
       - proxmox_api_host is defined
       - proxmox_api_user is defined
       - proxmox_api_token_id is defined
@@ -40,6 +42,7 @@
 
 - name: Materialize desired Proxmox VM hardware inputs
   ansible.builtin.set_fact:
+    set_proxmox_vm_hardware_cpu_type: "{{ vm.proxmox_cpu_type | default(proxmox_default_cpu_type) }}"
     set_proxmox_vm_hardware_target_node: "{{ vm.proxmox_node | string | trim }}"
     set_proxmox_vm_hardware_target_replica_nodes: >-
       {%- set result = [] -%}
@@ -96,6 +99,7 @@
       vmid: "{{ vm.vmid }}"
       target_node: "{{ set_proxmox_vm_hardware_target_node }}"
       replica_nodes: "{{ set_proxmox_vm_hardware_target_replica_nodes }}"
+      cpu_type: "{{ set_proxmox_vm_hardware_cpu_type }}"
       cores: "{{ vm.cores }}"
       memory_mb: "{{ vm.memory_mb }}"
       replication_schedule: "{{ set_proxmox_vm_hardware_replication_schedule }}"
@@ -399,6 +403,7 @@
     validate_certs: "{{ proxmox_api_verify_ssl }}"
     node: "{{ set_proxmox_vm_hardware_active_node }}"
     vmid: "{{ vm.vmid }}"
+    cpu: "{{ set_proxmox_vm_hardware_cpu_type }}"
     cores: "{{ vm.cores }}"
     memory: "{{ vm.memory_mb }}"
     state: present
