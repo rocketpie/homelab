@@ -17,7 +17,9 @@
     ],
     "containerEnv": {
         "ANSIBLE_COLLECTIONS_PATH": "/opt/ansible/collections",
-        "ANSIBLE_PYTHON": "/opt/ansible/venv/bin/python"
+        "ANSIBLE_PYTHON": "/opt/ansible/venv/bin/python",
+        "OPENCODE_TEST_HOME": "${containerWorkspaceFolder}",
+        "OPENCODE_DISABLE_FREE_MODELS": "1"
     },
     "customizations": {
         "vscode": {
@@ -28,5 +30,5 @@
     },
     "forwardPorts": [4928],
     "postCreateCommand": "git config --global --add safe.directory \"${containerWorkspaceFolder}\" && cd \"${containerWorkspaceFolder}\" && pwsh ./tests/verify-devcontainer.ps1",
-    "postStartCommand": "opencode service set hostname 0.0.0.0 && opencode service set port 4928 && opencode service set env OPENCODE_TEST_HOME \"${containerWorkspaceFolder}\" && opencode pair"
+    "postStartCommand": "opencode service set hostname 0.0.0.0 && opencode service set port 4928 && opencode pair"
 }
