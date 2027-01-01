@@ -25,6 +25,10 @@
     'configure_disks' role -> 'set_vm_disks'
     'configure-netcontroller' play -> 'set_dns'
     'add-rest-server' play -> 'add_restic_server'
+    'vm' inventory group:
+        gateways are VMs, but not Proxmox VMs.
+        Consolidate the inventory groups, then remove the gateway-specific target
+        from updates and MOTD (`vm:gateway`) in favor of the consolidated group.
 
 # all VMs
     MOTD

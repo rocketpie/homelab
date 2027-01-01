@@ -1,6 +1,6 @@
 ---
 - name: Configure automatic security updates on Ubuntu hosts
-  hosts: ubuntu_auto_update
+  hosts: vm:gateway
   become: true
   gather_facts: true
 
@@ -14,10 +14,13 @@
         record_deployment_roles:
           - add_autoupdate
           - add_host_monitoring
+      when: enable_autoupdate | default(true) | bool
 
   roles:
     - role: add_autoupdate
+      when: enable_autoupdate | default(true) | bool
     - role: add_host_monitoring
+      when: enable_autoupdate | default(true) | bool
 
   post_tasks:
     - name: Record successful deployment history for automatic updates
@@ -29,3 +32,4 @@
         record_deployment_roles:
           - add_autoupdate
           - add_host_monitoring
+      when: enable_autoupdate | default(true) | bool
