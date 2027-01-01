@@ -107,6 +107,12 @@ if [[ "$RESTIC_RESTORE_ASSUME_YES" != "1" ]]; then
   fi
 fi
 
+# Existing read-only files (eg. git pack files) cannot be overwritten in place.
+# Make all files writable before the restore; restic reapplies snapshot modes.
+if [[ -e "$RESTIC_RESTORE_PATH" ]]; then
+  find "$RESTIC_RESTORE_PATH" -xdev ! -type l ! -perm -u+w \
+    -exec chmod u+w -- {} + 2>/dev/null || true
+fi
 
 if [[ "$RESTIC_RESTORE_FOREGROUND" == "1" ]]; then
   exec "${RESTIC_RESTORE_ARGS[@]}"
