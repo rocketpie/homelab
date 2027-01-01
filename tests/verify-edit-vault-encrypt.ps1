@@ -187,7 +187,11 @@ function Invoke-EditVault {
     )
 
     $env:PATH = "$($Context.FakeBin)$([System.IO.Path]::PathSeparator)$($Context.OriginalPath)"
-    & pwsh -NoProfile (Join-Path $Context.WorkRoot "Edit-Vault.ps1") $Name
+    # The plaintext fixture intentionally triggers Edit-Vault's encryption warning.
+    $editVaultScript = Join-Path $Context.WorkRoot "Edit-Vault.ps1"
+    $escapedScript = $editVaultScript -replace "'", "''"
+    $escapedName = $Name -replace "'", "''"
+    & pwsh -NoProfile -Command "`$WarningPreference = 'SilentlyContinue'; & '$escapedScript' '$escapedName'"
     if ($LASTEXITCODE -ne 0) {
         throw "Edit-Vault.ps1 exited with code $LASTEXITCODE for '$Name'."
     }
