@@ -61,6 +61,27 @@ The play installs these in the `talos` user's home directory:
 - `homelab-run` — `devcontainer up` then `devcontainer exec ... pwsh ./run.ps1`
 - `homelab-lint` — the same wrapper around `./build.ps1`
 
+## Backup and Restore
+
+The admin host backs up `/home/talos` to the `restic` server, including the
+`homelab` repository and the `~/.homelab/environments` store. The repository's
+`.backupignore` excludes the cache and remote VS Code server directories. 
+
+Enable the daily timer to schedule periodic backups:
+
+```bash
+~/start-restic-backup-talos-home
+```
+
+To restore into `/home/talos`, use the generated helper:
+
+```bash
+~/restic-restore-talos-home --foreground latest
+```
+
+Restores overwrite all files under `/home/talos`,
+including the repository and environment store.
+
 ## VS Code Remote Connection
 
 VS Code can connect to the dev container on the admin host over SSH. Install

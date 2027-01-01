@@ -15,11 +15,13 @@
           - add_autoupdate
           - add_host_monitoring
           - add_ansible_execution
+          - add_restic_client
           - add_admin_scripts
         record_deployment_metadata:
           services:
             - ansible-execution
             - automatic-updates
+            - restic-client
 
   tasks:
     - name: Configure automatic security updates
@@ -34,18 +36,30 @@
       ansible.builtin.include_role:
         name: add_ansible_execution
 
-    - name: Install ansible execution helper scripts
+    - name: Install restic client for the admin home directory
+      ansible.builtin.include_role:
+        name: add_restic_client
+
+    - name: Install admin helper scripts
       ansible.builtin.include_role:
         name: add_admin_scripts
       vars:
-        add_admin_scripts_service_groups: []
+        add_admin_scripts_service_groups: >-
+          {{
+            add_restic_client_admin_scripts_service_groups | default([])
+          }}
         add_admin_scripts_extra_scripts: >-
           {{
-            add_ansible_execution_admin_scripts_extra_scripts | default([])
+            (add_restic_client_admin_scripts_extra_scripts | default([]))
+            + (add_ansible_execution_admin_scripts_extra_scripts | default([]))
           }}
       when:
         - add_admin_scripts_user | default('', true) | string | trim | length > 0
-        - add_ansible_execution_admin_scripts_extra_scripts | default([]) | length > 0
+        - >-
+          (
+            (add_restic_client_admin_scripts_extra_scripts | default([]) | length)
+            + (add_ansible_execution_admin_scripts_extra_scripts | default([]) | length)
+          ) > 0
 
   post_tasks:
     - name: Record successful deployment history for admin host install
@@ -58,8 +72,10 @@
           - add_autoupdate
           - add_host_monitoring
           - add_ansible_execution
+          - add_restic_client
           - add_admin_scripts
         record_deployment_metadata:
           services:
             - ansible-execution
             - automatic-updates
+            - restic-client

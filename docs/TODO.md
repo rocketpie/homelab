@@ -2,10 +2,6 @@
 - roll ansible API key with new permissions
 
 
-# admin backup
-- backup (and restore helper) for talos home, including homelab repo and environment store.
-
-
 # SSH Warning
 - /opt/ansible/venv/lib/python3.12/site-packages/ansible/_internal/_ssh/_ssh_agent.py:18: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
   from cryptography.hazmat.primitives.asymmetric.dsa import (
@@ -115,7 +111,9 @@ ERROR:  DROP DATABASE cannot run inside a transaction block
 
 # User updates
     - set-vm-user.yml 
-        update user passwords, ssh keys
+        update host_users from inventory/vault on existing VMs: passwords from
+        host_user_passwords (respect lock_passwd), sudo rules and ssh keys.
+        Needed for existing hosts such as admin1 where autoinstall already ran.
 
 
 # paperless: reverse-proxy CSRF Issues

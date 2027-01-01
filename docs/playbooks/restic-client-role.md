@@ -77,7 +77,9 @@ The restore script restores with:
 `restic restore <snapshot> --target / --include <path>`
 
 It prints the configured restore target path (`RESTIC_RESTORE_PATH`) and
-prompts before writing. The helper itself does not delete existing files, so
+prompts before writing. Existing read-only files under the target are made
+writable so restic can overwrite them.
+The helper itself does not delete existing files, so
 app-specific restore wrappers should build on it using the staged
 verify-confirm-replace flow described in
 [`docs/contributing/authoring-restore-scripts.md`](../contributing/authoring-restore-scripts.md):

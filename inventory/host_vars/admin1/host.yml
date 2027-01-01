@@ -17,12 +17,28 @@ add_ansible_execution_repo_owner: "talos"
 add_ansible_execution_repo_url: "https://github.com/rocketpie/homelab.git"
 add_ansible_execution_repo_version: "main"
 
+# note: this repo's .backupignore applies
+add_restic_client_repositories:
+  - name: "talos-home"
+    path: "/home/talos"
+    repository: "rest:http://{rest_username}:{rest_password}@backup.lan:8000/{rest_username}/talos-home"
+    backup_schedule_enabled: false
+
 host_users:
   - name: "talos"
     description: "automation service account"
     groups:
       - sudo
-    lock_passwd: true
 #    sudo: "ALL=(ALL) NOPASSWD:ALL"
     ssh_authorized_keys:
       - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICYIQ2DpOGZ7q8FwbYfuJvDzaO0LYE3qrrD5q7qb0pKD lars@co3d.eu"
+
+# vault.yml:
+# host_user_passwords:
+#   talos: "SECRET_VALUE_HERE"
+#
+# add_restic_client_repository_credentials:
+#   talos-home:
+#       rest_username: "SECRET_VALUE_HERE"
+#       rest_password: "SECRET_VALUE_HERE"
+#       repository_password: "SECRET_VALUE_HERE"
