@@ -1,0 +1,28 @@
+---
+- name: Configure login host status (MOTD)
+  hosts: vm:gateway
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Record incomplete deployment history for MOTD configuration
+      ansible.builtin.include_role:
+        name: record_deployment
+      vars:
+        record_deployment_phase: start
+        record_deployment_playbook: configure-motd.yml
+        record_deployment_roles:
+          - configure_motd
+
+  roles:
+    - role: configure_motd
+
+  post_tasks:
+    - name: Record successful deployment history for MOTD configuration
+      ansible.builtin.include_role:
+        name: record_deployment
+      vars:
+        record_deployment_phase: finish
+        record_deployment_playbook: configure-motd.yml
+        record_deployment_roles:
+          - configure_motd

@@ -1,0 +1,72 @@
+---
+configure_motd_motd_dir: /etc/update-motd.d
+configure_motd_status_script_name: 60-host-status
+configure_motd_status_script_path: "{{ configure_motd_motd_dir }}/{{ configure_motd_status_script_name }}"
+configure_motd_hostname: "{{ inventory_hostname }}"
+configure_motd_deployment_history_file: /var/lib/homelab/deploy-history.yml
+configure_motd_home_link_user: "{{ add_admin_scripts_user | default('', true) }}"
+configure_motd_home_link_group: >-
+  {{
+    add_admin_scripts_group
+    | default(configure_motd_home_link_user, true)
+  }}
+configure_motd_planned_services: >-
+  {{
+    (monitoring | default({}, true)).services | default([], true)
+  }}
+configure_motd_service_role_aliases:
+  automatic-updates:
+    - autoupdate
+  dns-resolver:
+    - unbound
+  rackview:
+    - monitoring
+  uptime-kuma:
+    - monitoring
+configure_motd_service_paths:
+  caddy:
+    - /opt/caddy
+  rackview:
+    - /opt/monitoring
+  uptime-kuma:
+    - /opt/monitoring
+  vpn-gateway:
+    - /opt/vpn-gateway
+  website:
+    - /srv/websites
+configure_motd_service_units:
+  automatic-updates:
+    - apt-daily.timer
+    - apt-daily-upgrade.timer
+  dns-resolver:
+    - unbound.service
+    - unbound-refresh-blocklist.service
+    - unbound-refresh-blocklist.timer
+  docker:
+    - docker.service
+    - haproxy.service
+  immich:
+    - immich.service
+  paperless:
+    - paperless.service
+  restic-client:
+    - "restic-backup-*.service"
+    - "restic-backup-*.timer"
+  rclone:
+    - rclone-sync.service
+    - rclone-sync.timer
+  restic-retention:
+    - restic-retention.service
+    - restic-retention.timer
+  restic-server:
+    - rest-server.service
+  caddy:
+    - caddy.service
+configure_motd_vpn_interface: >-
+  {{
+    (add_vpn_client_interface_name | default('co3d'))
+    if (
+      add_vpn_client_config | default('', true) | string | trim | length
+    ) > 0
+    else ''
+  }}

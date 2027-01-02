@@ -151,13 +151,29 @@
     group: "{{ add_admin_scripts_group }}"
     mode: "0750"
 
-- name: Install host status script
+- name: Check whether MOTD host-status script exists
+  ansible.builtin.stat:
+    path: "{{ add_admin_scripts_motd_status_script_path }}"
+  register: add_admin_scripts_motd_status_script_stat
+
+- name: Link host status script from MOTD
+  ansible.builtin.file:
+    src: "{{ add_admin_scripts_motd_status_script_path }}"
+    dest: "{{ add_admin_scripts_dir }}/host-status"
+    state: link
+    force: true
+    owner: "{{ add_admin_scripts_user }}"
+    group: "{{ add_admin_scripts_group }}"
+  when: add_admin_scripts_motd_status_script_stat.stat.exists
+
+- name: Install legacy host status script fallback
   ansible.builtin.template:
     src: host-status.sh.j2
     dest: "{{ add_admin_scripts_dir }}/host-status"
     owner: "{{ add_admin_scripts_user }}"
     group: "{{ add_admin_scripts_group }}"
     mode: "0750"
+  when: not add_admin_scripts_motd_status_script_stat.stat.exists
 
 - name: Install start scripts for configured service groups
   ansible.builtin.template:

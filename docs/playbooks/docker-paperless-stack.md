@@ -53,8 +53,8 @@ the compose stack, but it does not pull images or start the stack
 automatically. This avoids surprising restarts during repeat playbook runs.
 
 `add_admin_scripts` installs `start-paperless`, `stop-paperless`,
-`host-status`, `paperless-create-superuser`, and `paperless-export-backup` for
-the configured admin user.
+`paperless-create-superuser`, and `paperless-export-backup` for the configured
+admin user.
 
 Bring the stack up explicitly when you are ready:
 

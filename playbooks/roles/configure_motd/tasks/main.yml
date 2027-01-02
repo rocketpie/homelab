@@ -1,0 +1,76 @@
+---
+- name: Validate MOTD host inputs
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['system'] == 'Linux'
+      - ansible_facts['os_family'] == 'Debian'
+      - configure_motd_motd_dir | string | trim | length > 0
+      - configure_motd_motd_dir.startswith('/')
+    fail_msg: "configure_motd requires a Debian-family Linux host"
+
+- name: Ensure MOTD script directory exists
+  ansible.builtin.file:
+    path: "{{ configure_motd_motd_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Find existing MOTD scripts
+  ansible.builtin.find:
+    paths: "{{ configure_motd_motd_dir }}"
+    recurse: false
+    hidden: true
+    file_type: any
+  register: configure_motd_existing_entries
+
+- name: Remove stock MOTD scripts
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ configure_motd_existing_entries.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when: item.path | basename != configure_motd_status_script_name
+
+- name: Install host status MOTD script
+  ansible.builtin.template:
+    src: host-status.sh.j2
+    dest: "{{ configure_motd_status_script_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Resolve MOTD home link user
+  ansible.builtin.command:
+    argv:
+      - getent
+      - passwd
+      - "{{ configure_motd_home_link_user }}"
+  register: configure_motd_home_link_user_getent
+  changed_when: false
+  failed_when: false
+  when: configure_motd_home_link_user | string | trim | length > 0
+
+- name: Materialize MOTD home link user home
+  ansible.builtin.set_fact:
+    configure_motd_home_link_dir: >-
+      {{
+        configure_motd_home_link_user_getent.stdout.split(':')[5] | trim
+      }}
+  when:
+    - configure_motd_home_link_user | string | trim | length > 0
+    - configure_motd_home_link_user_getent.rc | default(1) == 0
+    - configure_motd_home_link_user_getent.stdout | default('') | length > 0
+
+- name: Link host-status in user home
+  ansible.builtin.file:
+    src: "{{ configure_motd_status_script_path }}"
+    dest: "{{ configure_motd_home_link_dir }}/host-status"
+    state: link
+    force: true
+    owner: "{{ configure_motd_home_link_user }}"
+    group: "{{ configure_motd_home_link_group }}"
+  when:
+    - configure_motd_home_link_dir is defined
+    - configure_motd_home_link_dir | string | trim | length > 0

@@ -2,8 +2,8 @@
 
 Managed hosts can keep an append-only deployment history at `/var/lib/homelab/deploy-history.yml`.
 
-The per-user `host-status` admin scripts can use that file for quick on-host
-status checks.
+The login status script installed by `configure_motd` uses that file for quick
+on-host status checks. See [Login Host Status (MOTD)](motd.md).
 
 `host-status` shows the first recorded deployment entry plus a recent summary of
 later entries, so the initial `add-vm` provisioning record stays visible even

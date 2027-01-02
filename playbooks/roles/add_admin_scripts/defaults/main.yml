@@ -3,5 +3,6 @@ add_admin_scripts_user: ""
 add_admin_scripts_group: "{{ add_admin_scripts_user }}"
 add_admin_scripts_deployment_history_file: /var/lib/homelab/deploy-history.yml
 add_admin_scripts_deployment_history_lines: 80
+add_admin_scripts_motd_status_script_path: /etc/update-motd.d/60-host-status
 add_admin_scripts_service_groups: []
 add_admin_scripts_extra_scripts: []

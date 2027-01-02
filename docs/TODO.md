@@ -13,6 +13,15 @@
   relies on public gateways not having a LAN address.
   => we could add public (incl. co3d.eu) network ips, derive exposure and update the public dns using that.
 
+- rethink service monitoring, motd, and the host status service:
+    eg. 'automatic-updates' isn't a 'monitor' - it's a capability (capa) of the host, to stay up-to-date.
+    motd / host-status should show this capability is: planned? present? alive? 
+    the host status service makes alive? visible externally, while rackview shows all planned capas.
+    restic-retention is the capa to keep backups from becoming stale or unlimited. 
+    wether that capa is theory is inventory, even installed is host-status or actually alive is monitoring.
+    let's (re)view these three as parts of the same solution.
+    maybe we can combine host status script, service and discovery (ctrl+f configure_motd_known_units / unit_allowed_for_roles). 
+    goal: no magic configure_motd_planned_services etc.
 
 # long-term ansible, docker image, go etc. update strategy?
 - go
@@ -30,12 +39,9 @@
         Consolidate the inventory groups, then remove the gateway-specific target
         from updates and MOTD (`vm:gateway`) in favor of the consolidated group.
 
-# all VMs
-    MOTD
-        remove 10-help-text
-        add /media/DISK usage info after 50-landscape-sysinfo
-        remove 50-motd-news
-        move host-status here, link home/user/host-status here.
+# MOTD
+    remove add_admin_scripts legacy host-status fallback once all hosts
+    have /etc/update-motd.d/60-host-status from configure_motd
 
 # restic 
 ## server play

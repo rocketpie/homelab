@@ -1,0 +1,590 @@
+#!/usr/bin/env bash
+set -u
+
+configure_motd_hostname={{ configure_motd_hostname | to_json }}
+configure_motd_history_file={{ configure_motd_deployment_history_file | to_json }}
+configured_networks=(
+{% for key, value in (network | default({}, true) | dictsort) %}
+  {{ (key ~ '|' ~ value) | to_json }}
+{% endfor %}
+)
+configured_services=(
+{% for service in configure_motd_planned_services %}
+  {{ service | to_json }}
+{% endfor %}
+)
+declare -A service_role_aliases=(
+{% for service, roles in (configure_motd_service_role_aliases | default({}, true) | dictsort) %}
+  [{{ service | to_json }}]={{ (roles | join(' ')) | to_json }}
+{% endfor %}
+)
+declare -A service_paths=(
+{% for service, paths in (configure_motd_service_paths | default({}, true) | dictsort) %}
+  [{{ service | to_json }}]={{ (paths | join(' ')) | to_json }}
+{% endfor %}
+)
+declare -A service_units=(
+{% for service, units in (configure_motd_service_units | default({}, true) | dictsort) %}
+  [{{ service | to_json }}]={{ (units | join(' ')) | to_json }}
+{% endfor %}
+)
+
+now_epoch() {
+  date +%s 2>/dev/null || printf '0'
+}
+
+format_age() {
+  local total="${1:-0}"
+  local days hours minutes seconds
+
+  if ! [[ "$total" =~ ^[0-9]+$ ]]; then
+    printf 'unknown'
+    return
+  fi
+  if (( total < 0 )); then
+    total=0
+  fi
+
+  days=$(( total / 86400 ))
+  hours=$(( (total % 86400) / 3600 ))
+  minutes=$(( (total % 3600) / 60 ))
+  seconds=$(( total % 60 ))
+
+  if (( days > 0 )); then
+    if (( hours > 0 )); then
+      printf '%dd %dh' "$days" "$hours"
+    else
+      printf '%dd' "$days"
+    fi
+  elif (( hours > 0 )); then
+    if (( minutes > 0 )); then
+      printf '%dh %dm' "$hours" "$minutes"
+    else
+      printf '%dh' "$hours"
+    fi
+  elif (( minutes > 0 )); then
+    printf '%dm' "$minutes"
+  else
+    printf '%ds' "$seconds"
+  fi
+}
+
+systemd_show_value() {
+  local unit="$1"
+  local property="$2"
+
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl show --timestamp=unix --property="$property" --value "$unit" 2>/dev/null \
+      | head -n 1 \
+      | tr -d '\r\n' \
+      || true
+  fi
+}
+
+timestamp_epoch() {
+  local raw="${1:-}"
+
+  raw="${raw#@}"
+  raw="${raw%%.*}"
+  if [[ "$raw" =~ ^[0-9]+$ ]] && (( raw > 0 )); then
+    printf '%s' "$raw"
+  fi
+}
+
+file_mtime_epoch() {
+  local path="$1"
+
+  if [[ -r "$path" ]] && command -v stat >/dev/null 2>&1; then
+    stat -c %Y "$path" 2>/dev/null || true
+  fi
+}
+
+unit_exists() {
+  local state
+
+  if ! command -v systemctl >/dev/null 2>&1; then
+    return 1
+  fi
+  state="$(systemd_show_value "$1" LoadState)"
+  [[ -n "$state" && "$state" != "not-found" ]]
+}
+
+installed_role_names=()
+roles_loaded=0
+declare -A installed_role_set=()
+
+load_installed_roles() {
+  local history_file="$1"
+  local roles_output
+  local role normalized
+
+  installed_role_names=()
+  installed_role_set=()
+  roles_loaded=1
+
+  if [[ ! -r "$history_file" ]]; then
+    return
+  fi
+
+  roles_output="$(
+    awk '
+      function flush_entry() {
+        if (in_entry && status == "success") {
+          for (i = 1; i <= role_count; i++) {
+            print entry_roles[i]
+          }
+        }
+      }
+      BEGIN {
+        in_entry = 0
+        in_roles = 0
+        status = ""
+        role_count = 0
+      }
+      /^---[[:space:]]*$/ {
+        flush_entry()
+        in_entry = 1
+        in_roles = 0
+        status = ""
+        role_count = 0
+        next
+      }
+      /^status:[[:space:]]*/ {
+        if (in_entry) {
+          status = $0
+          sub(/^status:[[:space:]]*/, "", status)
+          sub(/[[:space:]]+$/, "", status)
+        }
+        in_roles = 0
+        next
+      }
+      /^roles:[[:space:]]*$/ {
+        in_roles = 1
+        next
+      }
+      in_roles && /^[[:space:]]*-[[:space:]]+/ {
+        role = $0
+        sub(/^[[:space:]]*-[[:space:]]+/, "", role)
+        sub(/[[:space:]]+$/, "", role)
+        role_count++
+        entry_roles[role_count] = role
+        next
+      }
+      /^[^[:space:]-]/ {
+        in_roles = 0
+      }
+      END {
+        flush_entry()
+      }
+    ' "$history_file"
+  )"
+
+  while IFS= read -r role; do
+    [[ -z "$role" ]] && continue
+    normalized="${role#add_}"
+    normalized="${normalized//_/-}"
+    if [[ -z "${installed_role_set[$normalized]:-}" ]]; then
+      installed_role_set["$normalized"]=1
+      installed_role_names+=("$normalized")
+    fi
+  done <<< "$roles_output"
+}
+
+show_installed_roles() {
+  local history_file="$1"
+  local role joined=""
+
+  load_installed_roles "$history_file"
+
+  if [[ ! -r "$history_file" ]]; then
+    echo "Installed roles: unknown (no deployment history)"
+    return
+  fi
+  if [[ -z "${installed_role_names[*]:-}" ]]; then
+    echo "Installed roles: none recorded"
+    return
+  fi
+
+  for role in "${installed_role_names[@]}"; do
+    if [[ -n "$joined" ]]; then
+      joined+=", "
+    fi
+    joined+="$role"
+  done
+  echo "Installed roles: $joined"
+}
+
+service_units_for() {
+  local service="$1"
+  local pattern path unit
+  local -a patterns=()
+  local -A seen_units=()
+
+  if [[ -z "${service_units[$service]:-}" ]]; then
+    return
+  fi
+  read -r -a patterns <<< "${service_units[$service]}"
+  for pattern in "${patterns[@]}"; do
+    case "$pattern" in
+      *'*'* | *'?'* | *'['*)
+        for path in /etc/systemd/system/$pattern; do
+          [[ -e "$path" ]] || continue
+          unit="${path##*/}"
+          if [[ -z "${seen_units[$unit]:-}" ]] && unit_exists "$unit"; then
+            seen_units["$unit"]=1
+            printf '%s\n' "$unit"
+          fi
+        done
+        ;;
+      *)
+        if [[ -z "${seen_units[$pattern]:-}" ]] && unit_exists "$pattern"; then
+          seen_units["$pattern"]=1
+          printf '%s\n' "$pattern"
+        fi
+        ;;
+    esac
+  done
+}
+
+service_is_installed() {
+  local service="$1"
+  local role path
+
+  if [[ -n "${installed_role_set[$service]:-}" ]]; then
+    return 0
+  fi
+  if [[ -n "${service_role_aliases[$service]:-}" ]]; then
+    for role in ${service_role_aliases[$service]}; do
+      if [[ -n "${installed_role_set[$role]:-}" ]]; then
+        return 0
+      fi
+    done
+  fi
+  if [[ -n "${service_paths[$service]:-}" ]]; then
+    for path in ${service_paths[$service]}; do
+      if [[ -e "$path" ]]; then
+        return 0
+      fi
+    done
+  fi
+  if [[ -n "$(service_units_for "$service")" ]]; then
+    return 0
+  fi
+  return 1
+}
+
+show_services() {
+  local service unit enabled active units
+
+  if (( roles_loaded == 0 )); then
+    load_installed_roles "$configure_motd_history_file"
+  fi
+
+  echo
+  echo "== Services =="
+  if [[ -z "${configured_services[*]:-}" ]]; then
+    echo "No services planned in inventory."
+    return
+  fi
+
+  for service in "${configured_services[@]}"; do
+    if service_is_installed "$service"; then
+      echo "${service}: installed"
+    else
+      echo "${service}: MISSING"
+    fi
+    units="$(service_units_for "$service")"
+    if [[ -n "$units" ]]; then
+      while IFS= read -r unit; do
+        enabled="$(systemctl is-enabled "$unit" 2>/dev/null || true)"
+        active="$(systemctl is-active "$unit" 2>/dev/null || true)"
+        printf '  %-34s %-12s %-12s\n' "$unit" "${enabled:-unknown}" "${active:-unknown}"
+      done <<< "$units"
+    fi
+  done
+}
+
+show_resources() {
+  local output
+
+  echo "== Resources =="
+  if ! command -v df >/dev/null 2>&1; then
+    echo "Filesystem usage unavailable."
+    return
+  fi
+
+  output="$(
+    df -hP -x tmpfs -x devtmpfs -x squashfs 2>/dev/null | awk '
+      NR == 1 {
+        printf "%-28s %6s %6s %6s %5s %5s\n", "MOUNT", "SIZE", "USED", "AVAIL", "USE%", "FREE%"
+        next
+      }
+      $6 == "/" || $6 ~ /^\/media\// {
+        use = $5
+        sub(/%$/, "", use)
+        free = 100 - use
+        printf "%-28s %6s %6s %6s %5s %5s\n", $6, $2, $3, $4, $5, free "%"
+      }
+    '
+  )"
+
+  if [[ -n "$output" ]]; then
+    printf '%s\n' "$output"
+  else
+    echo "No filesystem usage available."
+  fi
+}
+
+show_network() {
+  local -A live_ips=()
+  local -A expected_ips=()
+  local -a live_order=()
+  local entry label ip
+
+  echo "== Network =="
+
+  if [[ -n "${configured_networks[*]:-}" ]]; then
+    for entry in "${configured_networks[@]}"; do
+      label="${entry%%|*}"
+      ip="${entry#*|}"
+      expected_ips["$ip"]="$label"
+    done
+  fi
+
+  if command -v ip >/dev/null 2>&1; then
+    while read -r _iface ip; do
+      [[ -z "$ip" ]] && continue
+      if [[ -z "${live_ips[$ip]:-}" ]]; then
+        live_ips["$ip"]=1
+        live_order+=("$ip")
+      fi
+    done < <(
+      ip -o -4 addr show up scope global 2>/dev/null \
+        | awk '{ split($4, address, "/"); print $2, address[1] }'
+    )
+  fi
+
+  if [[ -n "${configured_networks[*]:-}" ]]; then
+    for entry in "${configured_networks[@]}"; do
+      label="${entry%%|*}"
+      ip="${entry#*|}"
+      if [[ -n "${live_ips[$ip]:-}" ]]; then
+        printf '%-12s %s\n' "$label" "$ip"
+      else
+        printf '%-12s MISSING (%s)\n' "$label" "$ip"
+      fi
+    done
+  fi
+
+  for ip in ${live_order[@]+"${live_order[@]}"}; do
+    if [[ -z "${expected_ips[$ip]:-}" ]]; then
+      printf '%-12s %s\n' "unknown" "$ip"
+    fi
+  done
+
+  if [[ -z "${live_order[*]:-}" && -z "${configured_networks[*]:-}" ]]; then
+    echo "No IPv4 addresses found."
+  fi
+}
+
+show_update_units_status() {
+  local unit enabled active
+  local installed=0
+  local issues=""
+
+  for unit in apt-daily.timer apt-daily-upgrade.timer; do
+    if ! unit_exists "$unit"; then
+      issues+="${issues:+; }${unit} missing"
+      continue
+    fi
+    installed=$(( installed + 1 ))
+    enabled="$(systemctl is-enabled "$unit" 2>/dev/null || true)"
+    active="$(systemctl is-active "$unit" 2>/dev/null || true)"
+    if [[ "$enabled" != "enabled" && "$enabled" != "enabled-runtime" ]]; then
+      issues+="${issues:+; }${unit} ${enabled:-unknown}"
+    fi
+    if [[ "$active" != "active" ]]; then
+      issues+="${issues:+; }${unit} ${active:-unknown}"
+    fi
+  done
+
+  if (( installed == 0 )); then
+    echo "Systemd units: not configured"
+  elif [[ -z "$issues" ]]; then
+    echo "Systemd units: ok"
+  else
+    echo "Systemd units: $issues"
+  fi
+}
+
+show_updates() {
+  local now stamp pkg_refresh_epoch service_exit result exit_status
+  local reboot_detail
+
+  echo "== Updates =="
+  now="$(now_epoch)"
+  show_update_units_status
+
+  stamp="$(file_mtime_epoch /var/lib/apt/periodic/update-success-stamp)"
+  if [[ -n "$stamp" ]]; then
+    pkg_refresh_epoch="$stamp"
+  else
+    pkg_refresh_epoch="$(
+      timestamp_epoch "$(systemd_show_value apt-daily.timer LastTriggerUSec)"
+    )"
+  fi
+  if [[ -n "$pkg_refresh_epoch" ]]; then
+    echo "Package lists refreshed: $(format_age "$(( now - pkg_refresh_epoch ))") ago"
+  else
+    echo "Package lists refreshed: unknown"
+  fi
+
+  if unit_exists apt-daily-upgrade.timer || unit_exists apt-daily-upgrade.service; then
+    service_exit="$(
+      timestamp_epoch "$(systemd_show_value apt-daily-upgrade.service ExecMainExitTimestamp)"
+    )"
+    result="$(systemd_show_value apt-daily-upgrade.service Result)"
+    exit_status="$(systemd_show_value apt-daily-upgrade.service ExecMainStatus)"
+    if [[ -n "$service_exit" ]]; then
+      if [[ "$result" == "success" && "$exit_status" == "0" ]]; then
+        echo "Last unattended upgrade: $(format_age "$(( now - service_exit ))") ago (ok)"
+      else
+        echo "Last unattended upgrade: $(format_age "$(( now - service_exit ))") ago (failed: ${result:-unknown}, exit ${exit_status:-unknown})"
+      fi
+    else
+      echo "Last unattended upgrade: no completed run"
+    fi
+  else
+    echo "Last unattended upgrade: not configured"
+  fi
+
+  if [[ -e /run/reboot-required ]]; then
+    reboot_detail=""
+    if [[ -r /run/reboot-required.pkgs && -s /run/reboot-required.pkgs ]]; then
+      reboot_detail="$(
+        awk '
+          NF {
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "")
+            count++
+            if (count <= 5) {
+              if (output != "") {
+                output = output ", " $0
+              } else {
+                output = $0
+              }
+            }
+          }
+          END {
+            if (count > 5) {
+              output = output " (+" (count - 5) " more)"
+            }
+            print output
+          }
+        ' /run/reboot-required.pkgs
+      )"
+    fi
+    if [[ -n "$reboot_detail" ]]; then
+      echo "Reboot required: yes ($reboot_detail)"
+    else
+      echo "Reboot required: yes"
+    fi
+  else
+    echo "Reboot required: no"
+  fi
+}
+
+show_deployment_history() {
+  local history_file="$1"
+  local history_entries_output
+  local history_count most_recent
+
+  echo
+  echo "== Deployment History =="
+
+  if [[ -r "$history_file" ]]; then
+    history_entries_output="$(
+      awk '
+        function flush_entry() {
+          if (in_entry && recorded_at != "" && playbook != "") {
+            if (status == "") {
+              status = "unknown"
+            }
+            printf "%s | %s | %s\n", recorded_at, playbook, status
+          }
+        }
+        BEGIN {
+          in_entry = 0
+          recorded_at = ""
+          playbook = ""
+          status = ""
+        }
+        /^---[[:space:]]*$/ {
+          flush_entry()
+          in_entry = 1
+          recorded_at = ""
+          playbook = ""
+          status = ""
+          next
+        }
+        /^recorded_at:[[:space:]]*/ {
+          recorded_at = $0
+          sub(/^recorded_at:[[:space:]]*/, "", recorded_at)
+          next
+        }
+        /^playbook:[[:space:]]*/ {
+          playbook = $0
+          sub(/^playbook:[[:space:]]*/, "", playbook)
+          next
+        }
+        /^status:[[:space:]]*/ {
+          status = $0
+          sub(/^status:[[:space:]]*/, "", status)
+          next
+        }
+        END {
+          flush_entry()
+        }
+      ' "$history_file"
+    )"
+
+    if [[ -z "$history_entries_output" ]]; then
+      echo "No readable deployment entries found."
+    else
+      history_count="$(
+        printf '%s\n' "$history_entries_output" | awk 'END { print NR }'
+      )"
+      most_recent="$(
+        printf '%s\n' "$history_entries_output" | tail -n 1
+      )"
+      if [[ "$history_count" == "1" ]]; then
+        echo "1 deployment, most recent:"
+      else
+        echo "${history_count} deployments, most recent:"
+      fi
+      printf '%s\n' "$most_recent"
+    fi
+  else
+    echo "No deployment history found."
+  fi
+
+  echo
+  echo "Full log: cat $history_file"
+}
+
+main() {
+  local host_name="$configure_motd_hostname"
+
+  echo "== Host =="
+  printf '%s\n' "${host_name:-unknown}"
+  show_installed_roles "$configure_motd_history_file"
+  show_services
+  echo
+  show_resources
+  echo
+  show_network
+  echo
+  show_updates
+  show_deployment_history "$configure_motd_history_file"
+}
+
+main

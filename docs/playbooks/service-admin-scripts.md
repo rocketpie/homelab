@@ -6,7 +6,6 @@ directory.
 The default pattern is:
 
 - install scripts under `~/`
-- provide one universal `host-status` script
 - provide service-specific `start-<name>` and `stop-<name>` scripts
 - allow extra one-shot scripts for service-specific workflows
 
@@ -27,13 +26,6 @@ same value as `add_admin_scripts_user`.
 
 These scripts give the service user a lightweight operational toolbox on the
 host itself, without needing to remember exact `systemctl` commands.
-
-`host-status` should show:
-
-- relevant systemd units for that host
-- whether each unit is enabled
-- whether each unit is active
-- recent deployment history from `/var/lib/homelab/deploy-history.yml`
 
 The service-specific scripts should:
 

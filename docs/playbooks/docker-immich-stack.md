@@ -52,8 +52,7 @@ The `add_immich` role installs an `immich.service` systemd unit that runs the
 compose stack, but it does not pull images or start the stack automatically.
 This avoids surprising restarts during repeat playbook runs.
 
-`add_admin_scripts` installs `start-immich`, `stop-immich`, and `host-status`
-for the configured admin user.
+`add_admin_scripts` installs `start-immich` and `stop-immich` for the configured admin user.
 
 Bring the stack up explicitly when you are ready:
 
